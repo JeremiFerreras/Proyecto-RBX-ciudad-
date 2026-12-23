@@ -93,7 +93,7 @@ local function animar(personaje, dt)
 	for nombre, a in pose do
 		local joint = estado.joints[nombre]
 		if joint then
-			joint.Transform = CFrame.new(0, a.subir or 0, 0) * CFrame.Angles(math.rad(a.x), 0, math.rad(a.z))
+			joint.Transform = CFrame.new(a.lado, a.subir, 0) * CFrame.Angles(math.rad(a.x), math.rad(a.y), math.rad(a.z))
 		end
 	end
 end

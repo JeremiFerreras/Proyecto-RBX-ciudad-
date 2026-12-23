@@ -7,9 +7,9 @@ Poses.VELOCIDAD = { caminar = 10, correr = 22, agachado = 6 }
 Poses.FOV = { normal = 70, correr = 86 }
 
 local ZANCADA = { caminar = 6, correr = 10, agachado = 4 } -- studs por paso doble
-local PIERNA = { caminar = 32, correr = 55, agachado = 22 }
-local BRAZO = { caminar = 28, correr = 60, agachado = 12 }
-local INCLINACION = { caminar = 4, correr = 16 }
+local PIERNA = { caminar = 34, correr = 62, agachado = 22 }
+local BRAZO = { caminar = 34, correr = 72, agachado = 12 }
+local INCLINACION = { caminar = 4, correr = 20 }
 local MUSLO, ESPINILLA = 0.9, 0.9 -- studs, para bajar la cadera al doblar las piernas
 
 local function mezclar(a, b, t)
@@ -25,7 +25,7 @@ local function acercar(actual, meta, dt, rapidez)
 end
 
 -- entrada: { velocidad, velocidadY, enAire, agachado, tiempo }
--- Devuelve { NombreDeArticulacion = { x, z, subir } }
+-- Devuelve { NombreDeArticulacion = { x, y, z, subir, lado } }
 function Poses.calcular(e, entrada, dt)
 	local v = entrada.velocidad
 	local carrera = math.clamp((v - Poses.VELOCIDAD.caminar) / (Poses.VELOCIDAD.correr - Poses.VELOCIDAD.caminar), 0, 1)
@@ -51,44 +51,102 @@ function Poses.calcular(e, entrada, dt)
 	local golpe = math.sin(e.golpe * math.pi / 2) * (1 - j)
 
 	-- Suelo: caminar/correr + agacharse + amortiguar el aterrizaje.
-	local caderaI = seno * pierna + 62 * a + 30 * golpe
-	local caderaD = -seno * pierna + 62 * a + 30 * golpe
-	local rodillaI = -(5 * p + math.max(0, coseno) * pierna * 1.4) - 108 * a - 60 * golpe
-	local rodillaD = -(5 * p + math.max(0, -coseno) * pierna * 1.4) - 108 * a - 60 * golpe
+	local caderaI = seno * pierna + 62 * a + 38 * golpe
+	local caderaD = -seno * pierna + 62 * a + 38 * golpe
+	local rodillaI = -(5 * p + math.max(0, coseno) * pierna * 1.4) - 108 * a - 76 * golpe
+	local rodillaD = -(5 * p + math.max(0, -coseno) * pierna * 1.4) - 108 * a - 76 * golpe
 	local tronco = -mezclar(INCLINACION.caminar, INCLINACION.correr, c) * p * (1 - a) - 28 * a - 18 * golpe + respira * 1.5
 	local hombroI, hombroD = -seno * brazo + 28 * a, seno * brazo + 28 * a
 	local hombroZ = 5 + respira
 	local codo = mezclar(10 + mezclar(10, 70, c) * p, 55, a)
+
+	-- Estilo "de calle". q = quieto, w = en movimiento de pie, s = agachado y quieto.
+	local de_pie = 1 - a
+	local q, w, s = (1 - p) * de_pie, p * de_pie, (1 - p) * a
+	local t = entrada.tiempo
+	local peso_lado = math.sin(t * 0.9) -- reposo: cambia el peso de una pierna a otra
+	local mirar = math.clamp(math.sin(t * 0.7) * 1.8, -1, 1) -- mira a un lado y a otro
+	local ritmo = math.sin(t * 3.2)
+
+	-- Agachado y quieto: una rodilla casi en el suelo, la otra adelante.
+	caderaI = mezclar(caderaI, 82, s)
+	rodillaI = mezclar(rodillaI, -102, s)
+	caderaD = mezclar(caderaD, 12, s)
+	rodillaD = mezclar(rodillaD, -104, s)
+	-- Reposo: la pierna sin peso queda floja.
+	local flojaI, flojaD = math.max(0, peso_lado) * q, math.max(0, -peso_lado) * q
+	caderaI, rodillaI = caderaI + 10 * flojaI, rodillaI - 18 * flojaI
+	caderaD, rodillaD = caderaD + 10 * flojaD, rodillaD - 18 * flojaD
 
 	-- Bajar la cadera lo justo para que el pie de apoyo siga en el suelo.
 	local function altura(cadera, rodilla)
 		return MUSLO * math.cos(math.rad(cadera)) + ESPINILLA * math.cos(math.rad(cadera + rodilla))
 	end
 	local bajar = (MUSLO + ESPINILLA - math.max(altura(caderaI, rodillaI), altura(caderaD, rodillaD))) * (1 - j)
+	local rebote = math.abs(seno) * mezclar(0.14, 0.1, c) * w
 	local tobilloI, tobilloD = -(caderaI + rodillaI) * a, -(caderaD + rodillaD) * a
+	tobilloD = mezclar(tobilloD, 55, s)
 
-	-- Aire: subiendo recoge las piernas y alza los brazos; cayendo se estira.
+	-- Hombros y cadera giran al contrario; la cabeza se mantiene al frente.
+	local giro = seno * mezclar(13, 18, c) * w
+	local vaiven = coseno * w * (1 - c) -- balanceo lateral al caminar
+
+	-- Un brazo suelto y amplio, el otro más corto y pegado.
+	hombroI = hombroI * mezclar(1, 0.6, (1 - c) * de_pie)
+	hombroD = hombroD * mezclar(1, 1.3, (1 - c) * de_pie)
+	local hombroIz = -(hombroZ + 8 * w + 3 * q)
+	local hombroDz = hombroZ + 14 * w + 3 * q
+	local codoI = codo + 8 * q + 20 * w * (1 - c)
+	local codoD = codo - 4 * w * (1 - c) + 14 * c * w
+
+	-- Agachado: brazo apoyado en la rodilla y la otra mano baja.
+	hombroI, codoI = mezclar(hombroI, 62, s), mezclar(codoI, 48, s)
+	hombroD, codoD = mezclar(hombroD, 12, s), mezclar(codoD, 30, s)
+
+	-- Aire: salto quieto con un puño arriba; corriendo, zancada larga.
 	local sube = math.clamp(entrada.velocidadY / 30 + 0.5, 0, 1)
-	local function aire(suelo, subiendo, cayendo)
-		return mezclar(suelo, mezclar(cayendo, subiendo, sube), j)
+	local function aire(suelo, subiendo, cayendo, corriendoSube, corriendoCae)
+		local quieto = mezclar(cayendo, subiendo, sube)
+		if corriendoSube then
+			quieto = mezclar(quieto, mezclar(corriendoCae, corriendoSube, sube), c)
+		end
+		return mezclar(suelo, quieto, j)
+	end
+
+	local function art(x, z, y, subir, lado)
+		return { x = x, z = z or 0, y = y or 0, subir = subir or 0, lado = lado or 0 }
 	end
 
 	return {
-		Root = { x = 0, z = 0, subir = -bajar },
-		Waist = { x = aire(tronco, -12, 4), z = 0 },
-		Neck = { x = respira - tronco * 0.6 * (1 - j), z = 0 },
-		LeftHip = { x = aire(caderaI, 65, 22), z = 0 },
-		RightHip = { x = aire(caderaD, 25, -8), z = 0 },
-		LeftKnee = { x = aire(rodillaI, -95, -30), z = 0 },
-		RightKnee = { x = aire(rodillaD, -55, -18), z = 0 },
-		LeftAnkle = { x = aire(tobilloI, -15, 0), z = 0 },
-		RightAnkle = { x = aire(tobilloD, -15, 0), z = 0 },
-		LeftShoulder = { x = aire(hombroI, 95, 25), z = aire(-hombroZ, -18, -65) },
-		RightShoulder = { x = aire(hombroD, 60, 25), z = aire(hombroZ, 18, 65) },
-		LeftElbow = { x = aire(codo, 45, 20), z = 0 },
-		RightElbow = { x = aire(codo, 45, 20), z = 0 },
-		LeftWrist = { x = 0, z = 0 },
-		RightWrist = { x = 0, z = 0 },
+		Root = art(
+			0,
+			-vaiven * 4 - peso_lado * 3 * q,
+			aire(-giro * 0.5 + 12 * q, 18, 8, 0, 0),
+			-bajar - rebote + ritmo * 0.025 * q,
+			(vaiven * 0.16 + peso_lado * 0.16 * q) * (1 - j)
+		),
+		Waist = art(
+			aire(tronco - 6 * c * w + 4 * q, -14, 8, -20, -6),
+			vaiven * 9 + peso_lado * 5 * q,
+			aire(giro * 1.5 - 8 * q + mirar * 14 * s, -20, -8, 14, 6)
+		),
+		Neck = art(
+			(respira - tronco * 0.6) * (1 - j) + math.abs(seno) * 7 * w * (1 - c) - 7 * q,
+			-vaiven * 8 - peso_lado * 4 * q,
+			aire(-giro + mirar * 32 * q + mirar * 34 * s, 6, 0, -8, -4)
+		),
+		LeftHip = art(aire(caderaI, 78, 25, 75, 45), aire(-4 * q - 5 * w * (1 - c) - 10 * a, -8, -10, 0, -6)),
+		RightHip = art(aire(caderaD, 18, -10, -35, 10), aire(4 * q + 5 * w * (1 - c) + 10 * a, 10, 12, 0, 6)),
+		LeftKnee = art(aire(rodillaI, -118, -35, -55, -40)),
+		RightKnee = art(aire(rodillaD, -75, -20, -105, -55)),
+		LeftAnkle = art(aire(tobilloI, -20, 0)),
+		RightAnkle = art(aire(tobilloD, -30, 0)),
+		LeftShoulder = art(aire(hombroI, 165, 40, -55, 20), aire(hombroIz, -16, -70, -18, -45)),
+		RightShoulder = art(aire(hombroD, -30, 30, 105, 60), aire(hombroDz, 38, 70, 18, 45)),
+		LeftElbow = art(aire(codoI, 20, 30, 40, 30)),
+		RightElbow = art(aire(codoD, 85, 30, 75, 40)),
+		LeftWrist = art(8 * w),
+		RightWrist = art(ritmo * 12 * q + 8 * w),
 	}
 end
 
