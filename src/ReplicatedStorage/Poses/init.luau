@@ -128,30 +128,64 @@ local function paso(f, c)
 end
 
 function Poses.nuevoEstado()
-	return { fase = 0, peso = 0, agachado = 0, aire = 0, golpe = 0, enAire = false }
+	local function resorte()
+		return { x = 0, v = 0 }
+	end
+	return {
+		fase = 0,
+		rapidez = resorte(),
+		carrera = resorte(),
+		peso = resorte(),
+		agachado = resorte(),
+		aire = resorte(),
+		sube = { x = 0.5, v = 0 },
+		golpe = resorte(),
+		enAire = false,
+		tiempoAire = 0,
+		caida = 0,
+	}
 end
 
-local function acercar(actual, meta, dt, rapidez)
-	return mezclar(actual, meta, math.min(1, dt * rapidez))
+-- Resorte sin rebote (críticamente amortiguado): arranca y frena suave, aunque la meta cambie de golpe.
+local function seguir(r, meta, dt, rigidez)
+	local x = r.x - meta
+	local temp = (r.v + rigidez * x) * dt
+	local decae = math.exp(-rigidez * dt)
+	r.v = (r.v - rigidez * temp) * decae
+	r.x = meta + (x + temp) * decae
+	return r.x
+end
+
+local function limitar(valor)
+	return math.clamp(valor, 0, 1)
 end
 
 -- entrada: { velocidad, velocidadY, enAire, agachado, tiempo }
 -- Devuelve { NombreDeArticulacion = { x, y, z, subir, lado } }
 function Poses.calcular(e, entrada, dt)
-	local v = entrada.velocidad
-	local carrera = math.clamp((v - Poses.VELOCIDAD.caminar) / (Poses.VELOCIDAD.correr - Poses.VELOCIDAD.caminar), 0, 1)
+	local v = math.max(0, seguir(e.rapidez, entrada.velocidad, dt, 18))
+
+	-- Un escalón o bordillo no cuenta como salto: caer solo cuenta tras un instante.
+	e.tiempoAire = entrada.enAire and e.tiempoAire + dt or 0
+	local enAire = entrada.enAire and (entrada.velocidadY > 5 or e.tiempoAire > 0.1)
+
+	if enAire then
+		e.caida = math.min(e.caida, entrada.velocidadY)
+	elseif e.enAire then
+		-- Aterrizaje: el impulso es proporcional a la velocidad de la caída y entra progresivo.
+		e.golpe.v += limitar(-e.caida / 50) * 12 * math.exp(1)
+		e.caida = 0
+	end
+	e.enAire = enAire
 
 	-- Transiciones suaves entre estados.
-	e.peso = acercar(e.peso, math.clamp(v / Poses.VELOCIDAD.agachado, 0, 1), dt, 10)
-	e.agachado = acercar(e.agachado, entrada.agachado and 1 or 0, dt, 9)
-	e.aire = acercar(e.aire, entrada.enAire and 1 or 0, dt, 12)
-	if e.enAire and not entrada.enAire then
-		e.golpe = 1 -- acaba de aterrizar
-	end
-	e.enAire = entrada.enAire
-	e.golpe = math.max(0, e.golpe - dt * 4)
-
-	local c, a, j, p = carrera, e.agachado, e.aire, e.peso
+	local avance = math.clamp((v - Poses.VELOCIDAD.caminar) / (Poses.VELOCIDAD.correr - Poses.VELOCIDAD.caminar), 0, 1)
+	local c = limitar(seguir(e.carrera, avance, dt, 11))
+	local p = limitar(seguir(e.peso, limitar(v / Poses.VELOCIDAD.agachado), dt, 16))
+	local a = limitar(seguir(e.agachado, entrada.agachado and 1 or 0, dt, 13))
+	local j = limitar(seguir(e.aire, enAire and 1 or 0, dt, 18))
+	local sube = limitar(seguir(e.sube, limitar(entrada.velocidadY / 30 + 0.5), dt, 14))
+	local impacto = limitar(seguir(e.golpe, 0, dt, 12))
 	local zancada = mezclar(mezclar(ZANCADA.caminar, ZANCADA.correr, c), ZANCADA.agachado, a)
 	e.fase = (e.fase + v / zancada * math.pi * 2 * dt) % (math.pi * 2)
 
@@ -159,7 +193,7 @@ function Poses.calcular(e, entrada, dt)
 	local pierna = mezclar(mezclar(PIERNA.caminar, PIERNA.correr, c), PIERNA.agachado, a) * p
 	local brazo = mezclar(mezclar(BRAZO.caminar, BRAZO.correr, c), BRAZO.agachado, a) * p
 	local respira = math.sin(entrada.tiempo * 2) * (1 - p)
-	local golpe = math.sin(e.golpe * math.pi / 2) * (1 - j)
+	local golpe = impacto * (1 - j)
 
 	-- Suelo: caminar/correr + agacharse + amortiguar el aterrizaje.
 	local caderaI = seno * pierna + 62 * a + 38 * golpe
@@ -176,7 +210,7 @@ function Poses.calcular(e, entrada, dt)
 	local q, w, s = (1 - p) * de_pie, p * de_pie, (1 - p) * a
 	local t = entrada.tiempo
 	local peso_lado = math.sin(t * 0.9) -- reposo: cambia el peso de una pierna a otra
-	local mirar = math.clamp(math.sin(t * 0.7) * 1.8, -1, 1) -- mira a un lado y a otro
+	local mirar = math.sin(math.clamp(math.sin(t * 0.7) * 1.8, -1, 1) * math.pi / 2) -- mira a un lado y a otro
 	local ritmo = math.sin(t * 3.2)
 
 	-- Agachado y quieto: una rodilla casi en el suelo, la otra adelante.
@@ -215,7 +249,6 @@ function Poses.calcular(e, entrada, dt)
 	hombroD, codoD = mezclar(hombroD, 12, s), mezclar(codoD, 30, s)
 
 	-- Aire: salto quieto con un puño arriba; corriendo, zancada larga.
-	local sube = math.clamp(entrada.velocidadY / 30 + 0.5, 0, 1)
 	local function aire(suelo, subiendo, cayendo, corriendoSube, corriendoCae)
 		local quieto = mezclar(cayendo, subiendo, sube)
 		if corriendoSube then
