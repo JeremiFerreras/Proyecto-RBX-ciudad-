@@ -6,7 +6,7 @@ local Poses = {}
 Poses.VELOCIDAD = { caminar = 10, correr = 22, agachado = 6 }
 Poses.FOV = { normal = 70, correr = 86 }
 
-local ZANCADA = { caminar = 6, correr = 10, agachado = 4 } -- studs por paso doble
+local ZANCADA = { caminar = 7.5, correr = 12, agachado = 4 } -- studs por paso doble
 local PIERNA = { caminar = 34, correr = 62, agachado = 22 }
 local BRAZO = { caminar = 34, correr = 72, agachado = 12 }
 local INCLINACION = { caminar = 4, correr = 20 }
@@ -14,6 +14,117 @@ local MUSLO, ESPINILLA = 0.9, 0.9 -- studs, para bajar la cadera al doblar las p
 
 local function mezclar(a, b, t)
 	return a + (b - a) * t
+end
+
+-- Caminar (gángster) y correr (atlético). Solo actúan al moverse de pie en el suelo,
+-- así que reposo, salto y agachado no cambian.
+-- Un retraso pequeño entre partes evita que se vea robótico sin que quede flojo.
+local function pasoCaminar(f)
+	local c = 0
+	local function ola(retraso)
+		return math.sin(f - retraso)
+	end
+	-- 0..1, máximo cuando la pierna va hacia delante en el aire
+	local function recoge(desfase)
+		return ((1 + math.cos(f + desfase)) / 2) ^ 2
+	end
+	local function m(caminar, correr)
+		return mezclar(caminar, correr, c)
+	end
+
+	local cadI = m(5 + 29 * ola(0), 16 + 58 * ola(0))
+	local cadD = m(5 - 29 * ola(0), 16 - 58 * ola(0))
+	local rodI = -m(6 + 52 * recoge(0), 18 + 112 * recoge(0.35))
+	local rodD = -m(6 + 40 * recoge(math.pi), 18 + 112 * recoge(math.pi + 0.35))
+	local function altura(cadera, rodilla)
+		return MUSLO * math.cos(math.rad(cadera)) + ESPINILLA * math.cos(math.rad(cadera + rodilla))
+	end
+	local apoyo = MUSLO + ESPINILLA - math.max(altura(cadI, rodI), altura(cadD, rodD))
+	-- Caminando se hunde más en un lado (el "tumbao"); corriendo despega del suelo.
+	local hundir = m(0.11 * math.max(0, -ola(0.25)) ^ 2 + 0.03 * math.abs(ola(0.25)), -0.2 * ola(0) ^ 2)
+
+	local function art(x, z, y, subir, lado)
+		return { x = x, z = z or 0, y = y or 0, subir = subir or 0, lado = lado or 0 }
+	end
+
+	return {
+		Root = art(m(0, -6), m(-2 * math.cos(f - 0.2), -1 * math.cos(f)), m(-4 * ola(0), -6 * ola(0)), -apoyo * m(1, 0.4) - hundir + 0.25, m(0.08 * math.cos(f - 0.2), 0.02 * math.cos(f))),
+		-- Caminando saca un poco el pecho; corriendo se lanza hacia delante.
+		Waist = art(m(4 + 0.8 * math.sin(2 * f), -17 + 1.5 * math.sin(2 * f)), m(4 * math.cos(f - 0.4) - 2, 1.5 * math.cos(f - 0.2)), m(7 * ola(0.15), 13 * ola(0.1))),
+		Neck = art(m(1 - 2 * math.sin(2 * f - 0.5), 13), m(-2.5 * math.cos(f - 0.6) + 3, 0), m(-3 * ola(0.3), -7 * ola(0.2))),
+		LeftHip = art(cadI, m(-5, -2), m(7, 0)),
+		RightHip = art(cadD, m(5, 2), m(-7, 0)),
+		LeftKnee = art(rodI),
+		RightKnee = art(rodD),
+		LeftAnkle = art(m(10 * math.cos(f - 0.1), -22 * recoge(math.pi * 0.75) + 6)),
+		RightAnkle = art(m(-10 * math.cos(f - 0.1), -22 * recoge(math.pi * 1.75) + 6)),
+		-- Caminando: el izquierdo barre un poco más; el derecho va algo recogido.
+		LeftShoulder = art(m(-2 - 24 * ola(0.15), 8 - 60 * ola(0.05)), m(-9, -8 - 2 * math.abs(ola(0))), m(-5, 4)),
+		RightShoulder = art(m(2 + 14 * ola(0.15), 8 + 60 * ola(0.05)), m(11, 8 + 2 * math.abs(ola(0))), m(7, -4)),
+		LeftElbow = art(m(18 - 8 * ola(0.4), 90 - 14 * ola(0.2))),
+		RightElbow = art(m(36 + 6 * ola(0.4), 90 + 14 * ola(0.2))),
+		LeftWrist = art(m(-4 * ola(0.6), 0)),
+		RightWrist = art(m(6 + 3 * ola(0.6), 0)),
+	}
+end
+
+local function pasoCorrer(f)
+	local c = 1
+	local function ola(retraso)
+		return math.sin(f - retraso)
+	end
+	-- 0..1, máximo cuando la pierna va hacia delante en el aire
+	local function recoge(desfase)
+		return ((1 + math.cos(f + desfase)) / 2) ^ 2
+	end
+	local function m(caminar, correr)
+		return mezclar(caminar, correr, c)
+	end
+
+	local cadI = m(6 + 30 * ola(0), 16 + 58 * ola(0))
+	local cadD = m(6 - 30 * ola(0), 16 - 58 * ola(0))
+	local rodI = -m(6 + 52 * recoge(0), 18 + 112 * recoge(0.35))
+	local rodD = -m(6 + 40 * recoge(math.pi), 18 + 112 * recoge(math.pi + 0.35))
+	local function altura(cadera, rodilla)
+		return MUSLO * math.cos(math.rad(cadera)) + ESPINILLA * math.cos(math.rad(cadera + rodilla))
+	end
+	local apoyo = MUSLO + ESPINILLA - math.max(altura(cadI, rodI), altura(cadD, rodD))
+	-- Caminando se hunde más en un lado (el "tumbao"); corriendo despega del suelo.
+	local hundir = m(0.22 * math.max(0, -ola(0.5)) ^ 2 + 0.05 * math.abs(ola(0.5)), -0.3 * ola(0) ^ 2)
+
+	local function art(x, z, y, subir, lado)
+		return { x = x, z = z or 0, y = y or 0, subir = subir or 0, lado = lado or 0 }
+	end
+
+	return {
+		Root = art(m(0, -6), m(-5 * math.cos(f - 0.3), -2 * math.cos(f)), m(-7 * ola(0), -10 * ola(0)), -apoyo * m(1, 0.4) - hundir, m(0.2 * math.cos(f - 0.3), 0.04 * math.cos(f))),
+		-- Caminando saca pecho hacia atrás; corriendo se lanza hacia delante.
+		Waist = art(m(7 + 2 * math.sin(2 * f), -19 + 3 * math.sin(2 * f)), m(11 * math.cos(f - 0.8) - 4, 3 * math.cos(f - 0.5)), m(14 * ola(0.35), 22 * ola(0.25))),
+		Neck = art(m(5 - 6 * math.sin(2 * f - 1.1), 14), m(-7 * math.cos(f - 1.3) + 6, 0), m(-7 * ola(0.9), -12 * ola(0.5))),
+		LeftHip = art(cadI, m(-7, -3), m(11, 0)),
+		RightHip = art(cadD, m(7, 3), m(-11, 0)),
+		LeftKnee = art(rodI),
+		RightKnee = art(rodD),
+		LeftAnkle = art(m(14 * math.cos(f - 0.2), -28 * recoge(math.pi * 0.75) + 8)),
+		RightAnkle = art(m(-14 * math.cos(f - 0.2), -28 * recoge(math.pi * 1.75) + 8)),
+		-- Caminando: el izquierdo cuelga suelto y barre amplio; el derecho va recogido a la cintura.
+		LeftShoulder = art(m(-4 - 36 * ola(0.45), 8 - 68 * ola(0.15)), m(-15, -10 - 5 * math.abs(ola(0))), m(-10, 6)),
+		RightShoulder = art(m(4 + 14 * ola(0.45), 8 + 68 * ola(0.15)), m(19, 10 + 5 * math.abs(ola(0))), m(14, -6)),
+		LeftElbow = art(m(16 - 18 * ola(1.1), 88 - 26 * ola(0.6))),
+		RightElbow = art(m(52 + 14 * ola(1.1), 88 + 26 * ola(0.6))),
+		LeftWrist = art(m(-16 * ola(1.7), 0)),
+		RightWrist = art(m(14 + 10 * ola(1.7), 0)),
+	}
+end
+
+local function paso(f, c)
+	local pose, correr = pasoCaminar(f), pasoCorrer(f)
+	for nombre, parte in pose do
+		for eje, valor in parte do
+			parte[eje] = mezclar(valor, correr[nombre][eje], c)
+		end
+	end
+	return pose
 end
 
 function Poses.nuevoEstado()
@@ -117,7 +228,7 @@ function Poses.calcular(e, entrada, dt)
 		return { x = x, z = z or 0, y = y or 0, subir = subir or 0, lado = lado or 0 }
 	end
 
-	return {
+	local pose = {
 		Root = art(
 			0,
 			-vaiven * 4 - peso_lado * 3 * q,
@@ -148,6 +259,15 @@ function Poses.calcular(e, entrada, dt)
 		LeftWrist = art(8 * w),
 		RightWrist = art(ritmo * 12 * q + 8 * w),
 	}
+
+	local mezcla = w * (1 - j) * (1 - golpe)
+	for nombre, meta in paso(e.fase, c) do
+		local parte = pose[nombre]
+		for eje, valor in meta do
+			parte[eje] = mezclar(parte[eje], valor, mezcla)
+		end
+	end
+	return pose
 end
 
 return Poses
