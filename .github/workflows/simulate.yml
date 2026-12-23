@@ -77,9 +77,6 @@ jobs:
             luau-compile --null "$file" > /dev/null || { echo "Compile failed: $file"; exit 1; }
           done
 
-      - name: Build the Roblox Studio place from the same sources
-        run: python tools/place.py build build/place.rbxlx
-
       - name: Run the simulator
         id: simulation
         shell: bash
@@ -123,14 +120,5 @@ jobs:
           path: |
             build/sim/report/
             build/sim/*.log
-          if-no-files-found: warn
-          retention-days: 30
-
-      - name: Upload the simulated place (unarchived RBXLX)
-        if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@v7
-        with:
-          path: build/place.rbxlx
-          archive: false
           if-no-files-found: warn
           retention-days: 30

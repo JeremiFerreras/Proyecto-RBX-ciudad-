@@ -1,0 +1,9 @@
+[package]
+name = "rbxl-build"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+rbx_binary = "3.0.1"
+rbx_dom_weak = "4"
+rbx_xml = "3.0.1"

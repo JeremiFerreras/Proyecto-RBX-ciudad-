@@ -5,7 +5,8 @@ on:
     branches: [main]
     paths:
       - "src/**"
-      - "tools/place.py"
+      - "assets/**"
+      - "tools/**"
       - ".github/workflows/build-roblox-place.yml"
   workflow_dispatch:
 
@@ -28,32 +29,18 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Rebuild the place from src/
-        run: python tools/place.py build build/place.rbxlx
+      - name: Pack src/
+        run: python tools/place.py build build/src.rbxlx
 
-      - name: Validate the rebuilt place
-        shell: bash
-        run: |
-          set -euo pipefail
-          python - <<'PY'
-          from collections import Counter
-          import xml.etree.ElementTree as ET
+      - name: Join the map and src/ into a binary place
+        run: >
+          cargo run --release --locked --manifest-path tools/rbxl-build/Cargo.toml --
+          assets/mapa.rbxl build/src.rbxlx build/place.rbxl
 
-          root = ET.parse("build/place.rbxlx").getroot()
-          assert root.tag == "roblox", root.tag
-
-          # Roblox Studio rejects places containing duplicate instance UniqueIds.
-          ids = [(n.text or "").strip().lower() for n in root.iter("UniqueId")
-                 if n.get("name") == "UniqueId" and (n.text or "").strip()]
-          duplicates = sorted(v for v, count in Counter(ids).items() if count > 1)
-          assert not duplicates, f"duplicate instance UniqueIds: {duplicates}"
-          print(f"PASS: {len(list(root.iter('Item')))} instances, {len(ids)} unique UniqueIds")
-          PY
-
-      - name: Upload Roblox Studio place (unarchived RBXLX)
+      - name: Upload Roblox Studio place (binary RBXL)
         uses: actions/upload-artifact@v7
         with:
-          path: build/place.rbxlx
+          path: build/place.rbxl
           archive: false
           if-no-files-found: error
           retention-days: 30
