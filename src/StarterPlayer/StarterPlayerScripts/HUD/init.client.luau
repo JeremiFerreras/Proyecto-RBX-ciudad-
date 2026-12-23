@@ -89,15 +89,14 @@ local tactil = UserInputService.TouchEnabled and not UserInputService.KeyboardEn
 local panel = crear("Frame", {
 	Name = "Panel",
 	BackgroundTransparency = 1,
-	Size = UDim2.fromOffset(440, 130),
+	Size = UDim2.fromOffset(400, 130),
 	AnchorPoint = Vector2.new(0, if tactil then 0 else 1),
 	Position = if tactil then UDim2.fromOffset(12, 56) else UDim2.new(0, 18, 1, -14),
 }, pantalla)
-if tactil then
-	crear("UIScale", { Scale = 0.65 }, panel)
-end
+-- El panel se dibuja grande y se reduce entero.
+crear("UIScale", { Scale = if tactil then 0.5 else 0.62 }, panel)
 
-local fondo = redondear(caja(panel, 56, 24, 380, 98, BLANCO), UDim.new(0, 36))
+local fondo = redondear(caja(panel, 56, 24, 340, 98, BLANCO), UDim.new(0, 36))
 crear("UIGradient", {
 	Color = ColorSequence.new(OSCURO),
 	Transparency = NumberSequence.new(0.08, 0.7),
@@ -123,12 +122,12 @@ task.spawn(function()
 end)
 
 -- Aro de estamina: cada mitad es un círculo recortado cuyo borde se descubre girando un degradado.
-local aro = redondear(caja(panel, 110, 68, 56, 56, OSCURO))
-crear("UIStroke", { Thickness = 6, Color = GRIS }, aro)
+local aro = redondear(caja(panel, 93, 90, 38, 38, OSCURO))
+crear("UIStroke", { Thickness = 4, Color = GRIS }, aro)
 local function mitad(x)
-	local recorte = caja(aro, x, -8, 36, 72, BLANCO, { BackgroundTransparency = 1, ClipsDescendants = true })
-	local circulo = redondear(caja(recorte, -x, 8, 56, 56, BLANCO, { BackgroundTransparency = 1 }))
-	local borde = crear("UIStroke", { Thickness = 6, Color = AZUL }, circulo)
+	local recorte = caja(aro, x, -6, 25, 50, BLANCO, { BackgroundTransparency = 1, ClipsDescendants = true })
+	local circulo = redondear(caja(recorte, -x, 6, 38, 38, BLANCO, { BackgroundTransparency = 1 }))
+	local borde = crear("UIStroke", { Thickness = 4, Color = AZUL }, circulo)
 	return crear("UIGradient", {
 		Transparency = NumberSequence.new({
 			NumberSequenceKeypoint.new(0, 0),
@@ -138,13 +137,13 @@ local function mitad(x)
 		}),
 	}, borde)
 end
-local derecha, izquierda = mitad(28), mitad(-8)
-local iconoAro = rayo(aro, 28, 28, 1.05)
+local derecha, izquierda = mitad(19), mitad(-6)
+local iconoAro = rayo(aro, 19, 19, 0.7)
 
 -- Vida
-local numeroVida = texto(panel, 184, 36, 70, 28, "150", 28)
-local maximoVida = texto(panel, 244, 42, 80, 20, "/ 150", 13, Color3.fromRGB(150, 158, 178))
-local rielVida = redondear(caja(panel, 184, 70, 222, 14, Color3.fromRGB(55, 30, 38)))
+local numeroVida = texto(panel, 144, 36, 70, 28, "150", 28)
+local maximoVida = texto(panel, 204, 42, 80, 20, "/ 150", 13, Color3.fromRGB(150, 158, 178))
+local rielVida = redondear(caja(panel, 144, 70, 232, 14, Color3.fromRGB(55, 30, 38)))
 local barraVida = redondear(caja(rielVida, 0, 0, 0, 0, BLANCO, { Size = UDim2.fromScale(1, 1) }))
 crear("UIGradient", {
 	Rotation = 90,
@@ -152,17 +151,17 @@ crear("UIGradient", {
 }, barraVida)
 
 -- Dinero
-local placa = redondear(caja(panel, 292, 92, 114, 24, Color3.fromRGB(70, 215, 125), { BackgroundTransparency = 0.82 }))
+local placa = redondear(caja(panel, 262, 92, 114, 24, Color3.fromRGB(70, 215, 125), { BackgroundTransparency = 0.82 }))
 local dinero = texto(placa, 0, 0, 114, 24, "$ 0", 18, Color3.fromRGB(125, 240, 160), Enum.TextXAlignment.Center)
 
 -- Barra central
-local ANCHO = 380
+local ANCHO = 200
 local central = crear("CanvasGroup", {
 	Name = "Estamina",
 	BackgroundTransparency = 1,
 	AnchorPoint = Vector2.new(0.5, 1),
-	Position = UDim2.new(0.5, 0, 1, -76),
-	Size = UDim2.fromOffset(ANCHO + 20, 48),
+	Position = UDim2.new(0.5, 0, 1, -72),
+	Size = UDim2.fromOffset(ANCHO + 20, 30),
 	GroupTransparency = 1,
 }, pantalla)
 
@@ -180,7 +179,7 @@ end
 local function aguja(alto, color, transparencia)
 	local f = redondear(crear("Frame", {
 		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.new(0.5, 0, 0, 34),
+		Position = UDim2.new(0.5, 0, 0, 22),
 		Size = UDim2.fromOffset(ANCHO, alto),
 		BackgroundColor3 = color,
 	}, central))
@@ -188,10 +187,10 @@ local function aguja(alto, color, transparencia)
 	return f
 end
 
-aguja(12, Color3.new(0, 0, 0), 0.45)
-local brillo = aguja(18, BLANCO, 0.82)
-local blanca = aguja(8, BLANCO, 0)
-rayo(central, (ANCHO + 20) / 2, 14, 0.7)
+aguja(8, Color3.new(0, 0, 0), 0.45)
+local brillo = aguja(11, BLANCO, 0.82)
+local blanca = aguja(5, BLANCO, 0)
+rayo(central, (ANCHO + 20) / 2, 9, 0.45)
 
 local function animar(objeto, segundos, meta)
 	TweenService:Create(objeto, TweenInfo.new(segundos, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), meta):Play()
@@ -204,8 +203,8 @@ local function dibujar()
 	local p = math.clamp(nivel, 0, 1)
 	derecha.Rotation = math.clamp(p * 360, 0, 180)
 	izquierda.Rotation = math.clamp(p * 360, 180, 360)
-	blanca.Size = UDim2.fromOffset(ANCHO * p, 8)
-	brillo.Size = UDim2.fromOffset(ANCHO * p, 18)
+	blanca.Size = UDim2.fromOffset(ANCHO * p, 5)
+	brillo.Size = UDim2.fromOffset(ANCHO * p, 11)
 	blanca.Visible, brillo.Visible = p > 0.01, p > 0.01
 	for _, pieza in iconoAro do
 		pieza.BackgroundColor3 = if p > 0.01 then BLANCO else Color3.fromRGB(110, 115, 130)
