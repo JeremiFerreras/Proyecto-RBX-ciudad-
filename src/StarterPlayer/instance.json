@@ -20,8 +20,11 @@
       ]
     }
   ],
-  "children": [],
+  "children": [
+    "StarterPlayer/StarterPlayerScripts"
+  ],
   "layout": [
-    false
+    false,
+    true
   ]
 }

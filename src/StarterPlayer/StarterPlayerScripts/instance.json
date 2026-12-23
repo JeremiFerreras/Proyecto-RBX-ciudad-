@@ -1,0 +1,30 @@
+{
+  "attributes": {
+    "class": "StarterPlayerScripts",
+    "referent": "RBX102"
+  },
+  "fields": [
+    {
+      "tag": "Properties",
+      "attributes": {},
+      "text": null,
+      "children": [
+        {
+          "tag": "string",
+          "attributes": {
+            "name": "Name"
+          },
+          "text": "StarterPlayerScripts",
+          "children": []
+        }
+      ]
+    }
+  ],
+  "children": [
+    "StarterPlayer/StarterPlayerScripts/Movimiento"
+  ],
+  "layout": [
+    false,
+    true
+  ]
+}
