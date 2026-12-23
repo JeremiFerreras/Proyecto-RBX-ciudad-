@@ -1,6 +1,6 @@
 -- Animaciones R15 por código: caminar, correr (Shift), saltar y agacharse (C).
 -- Cada cliente anima a todos los jugadores, porque Transform no se replica.
--- Trepar, nadar y sentarse siguen con la animación normal de Roblox.
+-- Trepar, nadar y sentarse usan la animación normal de Roblox, con un fundido al entrar y salir.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -11,9 +11,10 @@ local Poses = require(ReplicatedStorage:WaitForChild("Poses"))
 local remoto = ReplicatedStorage:WaitForChild("EstadoMovimiento")
 
 local local_ = Players.LocalPlayer
-local estados = setmetatable({}, { __mode = "k" }) -- personaje -> { pose, joints }
+local estados = setmetatable({}, { __mode = "k" }) -- personaje -> { pose, joints, mezcla }
 local quiereCorrer, quiereAgacharse = false, false
 local fovActual = Poses.FOV.normal
+local FUNDIDO = 0.25 -- segundos entre las animaciones por código y las de Roblox
 
 local function enviar()
 	remoto:FireServer(quiereCorrer, quiereAgacharse)
@@ -64,7 +65,7 @@ local function animar(personaje, dt)
 
 	local estado = estados[personaje]
 	if not estado then
-		estado = { pose = Poses.nuevoEstado(), joints = {} }
+		estado = { pose = Poses.nuevoEstado(), joints = {}, mezcla = 1 }
 		estados[personaje] = estado
 	end
 	if not (estado.joints.LeftHip and estado.joints.LeftHip.Parent) then
@@ -72,13 +73,14 @@ local function animar(personaje, dt)
 	end
 
 	local s = humanoid:GetState()
-	if
-		s == Enum.HumanoidStateType.Climbing
+	local deRoblox = s == Enum.HumanoidStateType.Climbing
 		or s == Enum.HumanoidStateType.Swimming
 		or s == Enum.HumanoidStateType.Seated
-	then
+	estado.mezcla = math.clamp(estado.mezcla + (if deRoblox then -dt else dt) / FUNDIDO, 0, 1)
+	if estado.mezcla == 0 then
 		return
 	end
+	local mezcla = estado.mezcla * estado.mezcla * (3 - 2 * estado.mezcla)
 
 	local v = raiz.AssemblyLinearVelocity
 	local enAire = s == Enum.HumanoidStateType.Jumping or s == Enum.HumanoidStateType.Freefall
@@ -93,7 +95,8 @@ local function animar(personaje, dt)
 	for nombre, a in pose do
 		local joint = estado.joints[nombre]
 		if joint then
-			joint.Transform = CFrame.new(a.lado, a.subir, 0) * CFrame.Angles(math.rad(a.x), math.rad(a.y), math.rad(a.z))
+			local meta = CFrame.new(a.lado, a.subir, 0) * CFrame.Angles(math.rad(a.x), math.rad(a.y), math.rad(a.z))
+			joint.Transform = if mezcla < 1 then joint.Transform:Lerp(meta, mezcla) else meta
 		end
 	end
 end
