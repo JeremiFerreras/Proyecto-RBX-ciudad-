@@ -20,8 +20,11 @@
       ]
     }
   ],
-  "children": [],
+  "children": [
+    "ReplicatedStorage/Poses"
+  ],
   "layout": [
-    false
+    false,
+    true
   ]
 }
