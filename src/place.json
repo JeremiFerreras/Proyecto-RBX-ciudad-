@@ -1,0 +1,30 @@
+{
+  "attributes": {
+    "version": "4"
+  },
+  "fields": [],
+  "children": [
+    "Workspace",
+    "Players",
+    "Lighting",
+    "ReplicatedFirst",
+    "ReplicatedStorage",
+    "ServerScriptService",
+    "ServerStorage",
+    "StarterGui",
+    "StarterPlayer",
+    "SoundService"
+  ],
+  "layout": [
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true
+  ]
+}

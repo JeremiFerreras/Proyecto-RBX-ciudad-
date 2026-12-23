@@ -1,0 +1,1 @@
+-- Cliente base. Todavía no hace nada.

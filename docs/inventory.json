@@ -1,0 +1,43 @@
+{
+  "instances": 12,
+  "classes": {
+    "Lighting": 1,
+    "LocalScript": 1,
+    "Players": 1,
+    "ReplicatedFirst": 1,
+    "ReplicatedStorage": 1,
+    "Script": 1,
+    "ServerScriptService": 1,
+    "ServerStorage": 1,
+    "SoundService": 1,
+    "StarterGui": 1,
+    "StarterPlayer": 1,
+    "Workspace": 1
+  },
+  "scripts": [
+    {
+      "path": "src/ReplicatedFirst/Cliente/init.client.luau",
+      "className": "LocalScript",
+      "sha256": "c7e570210e3ba807183385627bb2fb2c3011552344470939b4db0ea3fa6068c5"
+    },
+    {
+      "path": "src/ServerScriptService/Servidor/init.server.luau",
+      "className": "Script",
+      "sha256": "e97fa3bc1f151fe4a7a441440a48438df2c5e580aded2a6bb2cc1b5a20ecccdd"
+    }
+  ],
+  "referents": {
+    "RBX0": "src/Workspace",
+    "RBX1": "src/Players",
+    "RBX2": "src/Lighting",
+    "RBX3": "src/ReplicatedFirst",
+    "RBX101": "src/ReplicatedFirst/Cliente",
+    "RBX4": "src/ReplicatedStorage",
+    "RBX5": "src/ServerScriptService",
+    "RBX100": "src/ServerScriptService/Servidor",
+    "RBX6": "src/ServerStorage",
+    "RBX7": "src/StarterGui",
+    "RBX8": "src/StarterPlayer",
+    "RBX9": "src/SoundService"
+  }
+}

@@ -1,0 +1,1 @@
+-- Servidor base. Todavía no hace nada: aquí empieza la lógica del juego.

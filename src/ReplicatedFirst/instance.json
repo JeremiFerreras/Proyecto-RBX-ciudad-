@@ -1,0 +1,30 @@
+{
+  "attributes": {
+    "class": "ReplicatedFirst",
+    "referent": "RBX3"
+  },
+  "fields": [
+    {
+      "tag": "Properties",
+      "attributes": {},
+      "text": null,
+      "children": [
+        {
+          "tag": "string",
+          "attributes": {
+            "name": "Name"
+          },
+          "text": "ReplicatedFirst",
+          "children": []
+        }
+      ]
+    }
+  ],
+  "children": [
+    "ReplicatedFirst/Cliente"
+  ],
+  "layout": [
+    false,
+    true
+  ]
+}
