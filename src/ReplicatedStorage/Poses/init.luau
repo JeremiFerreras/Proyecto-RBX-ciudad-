@@ -3,7 +3,7 @@
 local Poses = {}
 
 -- Ajusta estos valores para cambiar el estilo.
-Poses.VELOCIDAD = { caminar = 10, correr = 22, agachado = 6 }
+Poses.VELOCIDAD = { caminar = 10, correr = 22, agachado = 6, cansado = 6 }
 Poses.FOV = { normal = 70, correr = 86 }
 
 local ZANCADA = { caminar = 7.5, correr = 12, agachado = 4 } -- studs por paso doble

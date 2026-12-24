@@ -149,18 +149,19 @@ local SEGUNDOS_VACIAR = 8 -- corriendo
 local SEGUNDOS_LLENAR_CAMINANDO = 6
 local SEGUNDOS_LLENAR_QUIETO = 3
 local MINIMO_TRAS_AGOTARSE = 20
+local SEGUNDOS_CANSADO = 4 -- más lento por dejar la estamina en 0
 
 local remoto = Instance.new("RemoteEvent")
 remoto.Name = "EstadoMovimiento"
 remoto.Parent = ReplicatedStorage
 
-local estados = {} -- jugador -> { correr, agachado, estamina, agotado }
+local estados = {} -- jugador -> { correr, agachado, estamina, agotado, cansado }
 
 local function alEntrar(jugador)
 	if estados[jugador] then
 		return
 	end
-	local estado = { correr = false, agachado = false, estamina = ESTAMINA_MAXIMA, agotado = false }
+	local estado = { correr = false, agachado = false, estamina = ESTAMINA_MAXIMA, agotado = false, cansado = 0 }
 	if spawnDelMapa then
 		jugador.RespawnLocation = spawnDelMapa
 	end
@@ -170,7 +171,8 @@ local function alEntrar(jugador)
 
 	local function alAparecer(personaje)
 		estado.correr, estado.agachado, estado.agotado = false, false, false
-		estado.estamina = ESTAMINA_MAXIMA
+		estado.estamina, estado.cansado = ESTAMINA_MAXIMA, 0
+		jugador:SetAttribute("Cansado", false)
 		personaje:SetAttribute("Agachado", false)
 		local humanoid = personaje:WaitForChild("Humanoid")
 		humanoid.MaxHealth = VIDA_MAXIMA
@@ -205,15 +207,17 @@ RunService.Heartbeat:Connect(function(dt)
 		local moviendose = Vector3.new(v.X, 0, v.Z).Magnitude > 1
 		local corriendo = estado.correr and not estado.agachado and not estado.agotado and moviendose
 
+		estado.cansado = math.max(0, estado.cansado - dt)
 		if corriendo then
 			estado.estamina = math.max(0, estado.estamina - ESTAMINA_MAXIMA / SEGUNDOS_VACIAR * dt)
 			if estado.estamina == 0 then
 				estado.agotado = true
+				estado.cansado = SEGUNDOS_CANSADO
 			end
 		else
 			local segundos = if moviendose then SEGUNDOS_LLENAR_CAMINANDO else SEGUNDOS_LLENAR_QUIETO
 			estado.estamina = math.min(ESTAMINA_MAXIMA, estado.estamina + ESTAMINA_MAXIMA / segundos * dt)
-			if estado.estamina >= MINIMO_TRAS_AGOTARSE then
+			if estado.estamina >= MINIMO_TRAS_AGOTARSE and estado.cansado == 0 then
 				estado.agotado = false
 			end
 		end
@@ -222,6 +226,9 @@ RunService.Heartbeat:Connect(function(dt)
 		if jugador:GetAttribute("Estamina") ~= visible then
 			jugador:SetAttribute("Estamina", visible)
 		end
+		if jugador:GetAttribute("Cansado") ~= (estado.cansado > 0) then
+			jugador:SetAttribute("Cansado", estado.cansado > 0)
+		end
 
 		if personaje:GetAttribute("Agachado") ~= estado.agachado then
 			personaje:SetAttribute("Agachado", estado.agachado)
@@ -229,6 +236,7 @@ RunService.Heartbeat:Connect(function(dt)
 		local velocidades = Poses.VELOCIDAD
 		local velocidad = if estado.agachado
 			then velocidades.agachado
+			elseif estado.cansado > 0 then velocidades.cansado
 			elseif estado.correr and not estado.agotado then velocidades.correr
 			else velocidades.caminar
 		-- El servidor fija la velocidad a la que se quiere llegar; cada cliente acelera hasta ella
