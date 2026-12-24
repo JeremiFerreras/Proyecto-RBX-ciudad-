@@ -170,6 +170,10 @@ local function alEntrar(jugador)
 		jugador.RespawnLocation = spawnDelMapa
 	end
 	estados[jugador] = estado
+	-- El Shift Lock de Roblox usa la misma tecla que correr; el juego trae su propia cámara.
+	pcall(function() -- el simulador de pruebas no tiene esta propiedad
+		jugador.DevEnableMouseLock = false
+	end)
 	jugador:SetAttribute("Estamina", ESTAMINA_MAXIMA)
 	jugador:SetAttribute("Dinero", DINERO_INICIAL)
 

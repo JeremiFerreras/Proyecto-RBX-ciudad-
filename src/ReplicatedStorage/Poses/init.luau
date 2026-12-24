@@ -143,6 +143,8 @@ function Poses.nuevoEstado()
 		enAire = false,
 		tiempoAire = 0,
 		caida = 0,
+		giro = resorte(),
+		reversa = false,
 	}
 end
 
@@ -160,7 +162,8 @@ local function limitar(valor)
 	return math.clamp(valor, 0, 1)
 end
 
--- entrada: { velocidad, velocidadY, enAire, agachado, tiempo }
+-- entrada: { velocidad, velocidadY, enAire, agachado, tiempo, direccion }
+-- direccion: grados entre hacia donde mira y hacia donde se mueve (positivo = izquierda).
 -- Devuelve { NombreDeArticulacion = { x, y, z, subir, lado } }
 function Poses.calcular(e, entrada, dt)
 	local v = math.max(0, seguir(e.rapidez, entrada.velocidad, dt, 18))
@@ -187,7 +190,16 @@ function Poses.calcular(e, entrada, dt)
 	local sube = limitar(seguir(e.sube, limitar(entrada.velocidadY / 30 + 0.5), dt, 14))
 	local impacto = limitar(seguir(e.golpe, 0, dt, 12))
 	local zancada = mezclar(mezclar(ZANCADA.caminar, ZANCADA.correr, c), ZANCADA.agachado, a)
-	e.fase = (e.fase + v / zancada * math.pi * 2 * dt) % (math.pi * 2)
+	-- De lado, las piernas giran hacia donde va; de espaldas, el paso va al revés.
+	local direccion = if v > 0.5 then entrada.direccion or 0 else 0
+	local limite = if e.reversa then 80 else 100 -- margen para que no parpadee
+	e.reversa = math.abs(direccion) > limite
+	if e.reversa then
+		direccion -= math.sign(direccion) * 180
+	end
+	local giroPiernas = seguir(e.giro, math.clamp(direccion, -70, 70), dt, 12)
+	local sentido = if e.reversa then -1 else 1
+	e.fase = (e.fase + sentido * v / zancada * math.pi * 2 * dt) % (math.pi * 2)
 
 	local seno, coseno = math.sin(e.fase), math.cos(e.fase)
 	local pierna = mezclar(mezclar(PIERNA.caminar, PIERNA.correr, c), PIERNA.agachado, a) * p
@@ -300,6 +312,10 @@ function Poses.calcular(e, entrada, dt)
 			parte[eje] = mezclar(parte[eje], valor, mezcla)
 		end
 	end
+	-- La cadera sigue a la dirección y el torso se queda mirando al frente.
+	local enSuelo = 1 - j
+	pose.Root.y += giroPiernas * enSuelo
+	pose.Waist.y -= giroPiernas * enSuelo
 	return pose
 end
 

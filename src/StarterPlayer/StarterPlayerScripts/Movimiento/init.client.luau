@@ -180,7 +180,9 @@ local function animar(personaje, dt)
 
 	local v = raiz.AssemblyLinearVelocity
 	local enAire = s == Enum.HumanoidStateType.Jumping or s == Enum.HumanoidStateType.Freefall
+	local relativa = raiz.CFrame:VectorToObjectSpace(v)
 	local pose = Poses.calcular(estado.pose, {
+		direccion = math.deg(math.atan2(-relativa.X, -relativa.Z)),
 		velocidad = Vector3.new(v.X, 0, v.Z).Magnitude,
 		velocidadY = v.Y,
 		enAire = enAire,
@@ -231,6 +233,104 @@ if local_.Character then
 	task.spawn(prepararSalto, local_.Character)
 end
 
+-- Cámara al hombro (tipo tercera persona de acción) -----------------------------
+-- Q o R3: activar. V o cruceta abajo: cambiar de hombro. En móvil hay botón.
+
+local HOMBRO = Vector3.new(2, 0.4, 0)
+local alHombro, lado, mezclaHombro = false, 1, 0
+local zoomAntes = nil
+local filtroPared = RaycastParams.new()
+filtroPared.FilterType = Enum.RaycastFilterType.Exclude
+filtroPared.RespectCanCollide = true
+
+local mira = Instance.new("ScreenGui")
+mira.Name = "Mira"
+mira.ResetOnSpawn = false
+mira.Enabled = false
+local punto = Instance.new("Frame")
+punto.AnchorPoint = Vector2.new(0.5, 0.5)
+punto.Position = UDim2.fromScale(0.5, 0.5)
+punto.Size = UDim2.fromOffset(5, 5)
+punto.BackgroundColor3 = Color3.new(1, 1, 1)
+punto.BorderSizePixel = 0
+local redondo = Instance.new("UICorner")
+redondo.CornerRadius = UDim.new(1, 0)
+redondo.Parent = punto
+local borde = Instance.new("UIStroke")
+borde.Transparency = 0.4
+borde.Parent = punto
+punto.Parent = mira
+mira.Parent = local_:WaitForChild("PlayerGui")
+
+local function ponerCamara(activa)
+	alHombro = activa
+	mira.Enabled = activa
+	if activa then
+		zoomAntes = zoomAntes or { local_.CameraMinZoomDistance, local_.CameraMaxZoomDistance }
+		local_.CameraMaxZoomDistance = 9
+		local_.CameraMinZoomDistance = 7
+	else
+		if zoomAntes then
+			local_.CameraMaxZoomDistance = zoomAntes[2]
+			local_.CameraMinZoomDistance = zoomAntes[1]
+			zoomAntes = nil
+		end
+		UserInputService.MouseBehavior = Enum.MouseBehavior.Default
+		UserInputService.MouseIconEnabled = true
+		local humanoid = local_.Character and local_.Character:FindFirstChildOfClass("Humanoid")
+		if humanoid then
+			humanoid.AutoRotate = true
+		end
+	end
+end
+
+ContextActionService:BindAction("CamaraHombro", function(_, estado)
+	if estado == Enum.UserInputState.Begin then
+		ponerCamara(not alHombro)
+	end
+	return Enum.ContextActionResult.Sink
+end, true, Enum.KeyCode.Q, Enum.KeyCode.ButtonR3)
+ContextActionService:SetTitle("CamaraHombro", "Cámara")
+
+ContextActionService:BindAction("CambiarHombro", function(_, estado)
+	if not alHombro then
+		return Enum.ContextActionResult.Pass
+	end
+	if estado == Enum.UserInputState.Begin then
+		lado = -lado
+	end
+	return Enum.ContextActionResult.Sink
+end, false, Enum.KeyCode.V, Enum.KeyCode.DPadDown)
+
+-- Va después de la cámara de Roblox: fija el ratón y gira el cuerpo hacia donde miras.
+RunService:BindToRenderStep("GiroAlHombro", Enum.RenderPriority.Camera.Value + 1, function(dt)
+	if not alHombro then
+		return
+	end
+	local camara = workspace.CurrentCamera
+	local personaje = local_.Character
+	local humanoid = personaje and personaje:FindFirstChildOfClass("Humanoid")
+	local raiz = personaje and personaje:FindFirstChild("HumanoidRootPart")
+	if not camara or not humanoid or not raiz then
+		return
+	end
+	UserInputService.MouseBehavior = Enum.MouseBehavior.LockCenter
+	UserInputService.MouseIconEnabled = false
+
+	local s = humanoid:GetState()
+	local libre = humanoid.Health > 0
+		and not humanoid.Sit
+		and s ~= Enum.HumanoidStateType.Climbing
+		and s ~= Enum.HumanoidStateType.Swimming
+	humanoid.AutoRotate = not libre
+	local frente = camara.CFrame.LookVector
+	local plano = Vector3.new(frente.X, 0, frente.Z)
+	if libre and plano.Magnitude > 0.01 then
+		local meta = CFrame.lookAt(raiz.Position, raiz.Position + plano)
+		raiz.CFrame = raiz.CFrame:Lerp(meta, math.min(1, dt * 25))
+	end
+end)
+
 -- Aceleración, FOV y cámara solo cambian para quien juega.
 local alturaCamara, pasoCamara = 0, 0
 RunService.RenderStepped:Connect(function(dt)
@@ -266,9 +366,23 @@ RunService.RenderStepped:Connect(function(dt)
 	pasoCamara += (metaPaso - pasoCamara) * math.min(1, dt * 8)
 	local agachado = personaje:GetAttribute("Agachado") and -1.4 or 0
 	alturaCamara += (agachado - alturaCamara) * math.min(1, dt * 10)
-	humanoid.CameraOffset = Vector3.new(
-		math.cos(fase) * 0.09 * pasoCamara,
-		alturaCamara - math.abs(math.sin(fase)) * 0.18 * pasoCamara - impacto * 0.9,
-		0
-	)
+	mezclaHombro += ((if alHombro then 1 else 0) - mezclaHombro) * math.min(1, dt * 10)
+	-- Pegado a una pared, la cámara se acerca al cuerpo en vez de atravesarla.
+	local ancho = HOMBRO.X * lado * mezclaHombro
+	if math.abs(ancho) > 0.05 then
+		filtroPared.FilterDescendantsInstances = { personaje }
+		local desde = raiz.Position + Vector3.new(0, 1.5, 0)
+		local meta = raiz.CFrame.RightVector * (ancho + math.sign(ancho) * 0.6)
+		local golpePared = workspace:Raycast(desde, meta, filtroPared)
+		if golpePared then
+			ancho = math.sign(ancho) * math.max(0, (golpePared.Position - desde).Magnitude - 0.6)
+		end
+	end
+	local hombro = Vector3.new(ancho, HOMBRO.Y * mezclaHombro, 0)
+	humanoid.CameraOffset = hombro
+		+ Vector3.new(
+			math.cos(fase) * 0.09 * pasoCamara,
+			alturaCamara - math.abs(math.sin(fase)) * 0.18 * pasoCamara - impacto * 0.9,
+			0
+		)
 end)
