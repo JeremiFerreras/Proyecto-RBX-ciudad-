@@ -7,10 +7,15 @@ Ambiente.SONIDOS = {
 	grillos = 86569394091212, -- assets/audio/grillos.mp3 (de noche)
 	viento = 93814224353658, -- assets/audio/viento.mp3 (muy bajo; sube al correr)
 	lluvia = 84595549052289, -- assets/audio/lluvia.mp3 (cuando llueve)
-	musica = 119491968571485, -- assets/audio/musica.mp3 (de fondo)
 }
-Ambiente.VOLUMEN = { pajaros = 0.25, grillos = 0.2, viento = 0.1, lluvia = 0.35, musica = 0.15 }
+Ambiente.VOLUMEN = { pajaros = 0.25, grillos = 0.2, viento = 0.1, lluvia = 0.35 }
 Ambiente.VIENTO_QUIETO = 0.25 -- parte del volumen de viento cuando no se corre
+
+-- Segundos (mínimo, máximo) que suena y que calla cada uno.
+Ambiente.RATOS = {
+	grillos = { suena = { 4, 8 }, calla = { 25, 50 } },
+	pajaros = { suena = { 5, 10 }, calla = { 20, 40 } },
+}
 
 Ambiente.SEGUNDOS_DIA = 12 * 60 -- de las 6:00 a las 18:00
 Ambiente.SEGUNDOS_NOCHE = 8 * 60 -- de las 18:00 a las 6:00
