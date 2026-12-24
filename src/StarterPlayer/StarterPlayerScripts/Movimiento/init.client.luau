@@ -8,6 +8,7 @@ local RunService = game:GetService("RunService")
 local ContextActionService = game:GetService("ContextActionService")
 
 local Poses = require(ReplicatedStorage:WaitForChild("Poses"))
+local Marcha = require(ReplicatedStorage:WaitForChild("Marcha"))
 local remoto = ReplicatedStorage:WaitForChild("EstadoMovimiento")
 
 local local_ = Players.LocalPlayer
@@ -100,6 +101,17 @@ local function animar(personaje, dt)
 		end
 	end
 end
+
+-- Aceleración: solo del personaje propio, que es el que este cliente simula.
+RunService.PreSimulation:Connect(function(dt)
+	local personaje = local_.Character
+	local humanoid = personaje and personaje:FindFirstChildOfClass("Humanoid")
+	local objetivo = personaje and personaje:GetAttribute("Velocidad")
+	if humanoid and objetivo then
+		local moviendose = humanoid.MoveDirection.Magnitude > 0.1
+		humanoid.WalkSpeed = Marcha.paso(humanoid.WalkSpeed, objetivo, moviendose, dt)
+	end
+end)
 
 -- PreSimulation va después del Animator, así estos valores mandan sobre la animación normal.
 RunService.PreSimulation:Connect(function(dt)

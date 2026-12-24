@@ -175,6 +175,7 @@ local function alEntrar(jugador)
 		local humanoid = personaje:WaitForChild("Humanoid")
 		humanoid.MaxHealth = VIDA_MAXIMA
 		humanoid.Health = VIDA_MAXIMA
+		personaje:SetAttribute("Velocidad", Poses.VELOCIDAD.caminar)
 		humanoid.WalkSpeed = Poses.VELOCIDAD.caminar
 	end
 	jugador.CharacterAdded:Connect(alAparecer)
@@ -230,8 +231,10 @@ RunService.Heartbeat:Connect(function(dt)
 			then velocidades.agachado
 			elseif estado.correr and not estado.agotado then velocidades.correr
 			else velocidades.caminar
-		if humanoid.WalkSpeed ~= velocidad then
-			humanoid.WalkSpeed = velocidad
+		-- El servidor fija la velocidad a la que se quiere llegar; cada cliente acelera hasta ella
+		-- (ver Movimiento), sin el retardo de la red.
+		if personaje:GetAttribute("Velocidad") ~= velocidad then
+			personaje:SetAttribute("Velocidad", velocidad)
 		end
 	end
 end)
