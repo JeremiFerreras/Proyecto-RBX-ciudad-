@@ -1,1 +1,245 @@
--- Servidor base. Todavía no hace nada: aquí empieza la lógica del juego.
+-- El servidor decide velocidad, estamina, vida y dinero, para que todos vean lo mismo.
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+
+local Poses = require(ReplicatedStorage:WaitForChild("Poses"))
+
+-- Quita la placa de plantilla y busca una superficie real de la ciudad para el spawn.
+local function prepararSpawnDelMapa()
+	local baseplates = {}
+	for _, objeto in workspace:GetDescendants() do
+		if objeto:IsA("BasePart") and objeto.Name == "Baseplate" then
+			table.insert(baseplates, objeto)
+		end
+	end
+
+	-- En el simulador de scripts no se carga el mapa binario; allí no hay nada que modificar.
+	if #baseplates == 0 then
+		return nil
+	end
+
+	for _, baseplate in baseplates do
+		baseplate:Destroy()
+	end
+
+	-- Sustituye puntos anteriores para que todos aparezcan en el punto nuevo.
+	for _, objeto in workspace:GetDescendants() do
+		if objeto:IsA("SpawnLocation") then
+			objeto:Destroy()
+		end
+	end
+
+	local minX, maxX = math.huge, -math.huge
+	local minY, maxY = math.huge, -math.huge
+	local minZ, maxZ = math.huge, -math.huge
+	local partes = {}
+
+	for _, objeto in workspace:GetDescendants() do
+		if objeto:IsA("BasePart") and objeto.CanCollide then
+			local mitad = objeto.Size * 0.5
+			local posicion = objeto.Position
+			minX, maxX = math.min(minX, posicion.X - mitad.X), math.max(maxX, posicion.X + mitad.X)
+			minY, maxY = math.min(minY, posicion.Y - mitad.Y), math.max(maxY, posicion.Y + mitad.Y)
+			minZ, maxZ = math.min(minZ, posicion.Z - mitad.Z), math.max(maxZ, posicion.Z + mitad.Z)
+			table.insert(partes, objeto)
+		end
+	end
+
+	if #partes == 0 then
+		warn("[Spawn] No se encontraron superficies físicas en el mapa.")
+		return nil
+	end
+
+	local centroX, centroZ = (minX + maxX) * 0.5, (minZ + maxZ) * 0.5
+	local rangoY = maxY - minY
+	local origenY = maxY + 128
+	local distanciaY = Vector3.new(0, -(rangoY + 512), 0)
+
+	local rayos = RaycastParams.new()
+	rayos.FilterType = Enum.RaycastFilterType.Exclude
+
+	local volumen = OverlapParams.new()
+	volumen.FilterType = Enum.RaycastFilterType.Exclude
+	volumen.RespectCanCollide = true
+
+	local cantidadX = math.clamp(math.ceil((maxX - minX) / 20) + 1, 3, 25)
+	local cantidadZ = math.clamp(math.ceil((maxZ - minZ) / 20) + 1, 3, 25)
+	local mejorPuntaje, mejorPunto = math.huge, nil
+
+	for ix = 0, cantidadX - 1 do
+		local x = minX + (maxX - minX) * ix / (cantidadX - 1)
+		for iz = 0, cantidadZ - 1 do
+			local z = minZ + (maxZ - minZ) * iz / (cantidadZ - 1)
+			local resultado = workspace:Raycast(Vector3.new(x, origenY, z), distanciaY, rayos)
+
+			if resultado and resultado.Normal.Y >= 0.92 then
+				-- Comprueba que el área del personaje tenga suelo a una altura parecida.
+				local sueloValido = true
+				for _, desplazamiento in {
+					Vector2.new(-2, -2),
+					Vector2.new(-2, 2),
+					Vector2.new(2, -2),
+					Vector2.new(2, 2),
+				} do
+					local esquina = workspace:Raycast(
+						Vector3.new(x + desplazamiento.X, origenY, z + desplazamiento.Y),
+						distanciaY,
+						rayos
+					)
+					if not esquina or esquina.Normal.Y < 0.92
+						or math.abs(esquina.Position.Y - resultado.Position.Y) > 2.5 then
+						sueloValido = false
+						break
+					end
+				end
+
+				if sueloValido then
+					-- Deja espacio libre para que el avatar no aparezca dentro de una pared o techo.
+					volumen.FilterDescendantsInstances = { resultado.Instance }
+					local obstaculos = workspace:GetPartBoundsInBox(
+						CFrame.new(resultado.Position + Vector3.new(0, 4, 0)),
+						Vector3.new(4, 6, 4),
+						volumen
+					)
+
+					if #obstaculos == 0 then
+						local dx, dz = x - centroX, z - centroZ
+					local altura = math.max(0, resultado.Position.Y - minY)
+					local puntaje = dx * dx + dz * dz + altura * altura * 4
+						if puntaje < mejorPuntaje then
+							mejorPuntaje = puntaje
+							mejorPunto = resultado.Position
+						end
+					end
+				end
+			end
+		end
+	end
+
+	if not mejorPunto then
+		warn("[Spawn] Se eliminó Baseplate, pero no se encontró una superficie despejada para aparecer.")
+		return nil
+	end
+
+	local spawn = Instance.new("SpawnLocation")
+	spawn.Name = "SpawnLocation"
+	spawn.Size = Vector3.new(6, 1, 6)
+	spawn.Position = mejorPunto + Vector3.new(0, 0.5, 0)
+	spawn.Anchored = true
+	spawn.CanCollide = false
+	spawn.Transparency = 1
+	spawn.CastShadow = false
+	spawn.Neutral = true
+	spawn.AllowTeamChangeOnTouch = false
+	spawn.Duration = 0
+	spawn.Parent = workspace
+
+	print(string.format("[Spawn] Baseplate eliminado. Spawn creado en X %.1f, Y %.1f, Z %.1f.", mejorPunto.X, mejorPunto.Y, mejorPunto.Z))
+	return spawn
+end
+
+local spawnDelMapa = prepararSpawnDelMapa()
+
+local VIDA_MAXIMA = 150
+local DINERO_INICIAL = 0
+local ESTAMINA_MAXIMA = 100
+local SEGUNDOS_VACIAR = 8 -- corriendo
+local SEGUNDOS_LLENAR_CAMINANDO = 6
+local SEGUNDOS_LLENAR_QUIETO = 3
+local MINIMO_TRAS_AGOTARSE = 20
+
+local remoto = Instance.new("RemoteEvent")
+remoto.Name = "EstadoMovimiento"
+remoto.Parent = ReplicatedStorage
+
+local estados = {} -- jugador -> { correr, agachado, estamina, agotado }
+
+local function alEntrar(jugador)
+	if estados[jugador] then
+		return
+	end
+	local estado = { correr = false, agachado = false, estamina = ESTAMINA_MAXIMA, agotado = false }
+	if spawnDelMapa then
+		jugador.RespawnLocation = spawnDelMapa
+	end
+	estados[jugador] = estado
+	jugador:SetAttribute("Estamina", ESTAMINA_MAXIMA)
+	jugador:SetAttribute("Dinero", DINERO_INICIAL)
+
+	local function alAparecer(personaje)
+		estado.correr, estado.agachado, estado.agotado = false, false, false
+		estado.estamina = ESTAMINA_MAXIMA
+		personaje:SetAttribute("Agachado", false)
+		local humanoid = personaje:WaitForChild("Humanoid")
+		humanoid.MaxHealth = VIDA_MAXIMA
+		humanoid.Health = VIDA_MAXIMA
+		humanoid.WalkSpeed = Poses.VELOCIDAD.caminar
+	end
+	jugador.CharacterAdded:Connect(alAparecer)
+	if jugador.Character then
+		alAparecer(jugador.Character)
+	end
+end
+
+remoto.OnServerEvent:Connect(function(jugador, correr, agachado)
+	local estado = estados[jugador]
+	if not estado or typeof(correr) ~= "boolean" or typeof(agachado) ~= "boolean" then
+		return
+	end
+	estado.correr, estado.agachado = correr, agachado
+end)
+
+RunService.Heartbeat:Connect(function(dt)
+	for jugador, estado in estados do
+		local personaje = jugador.Character
+		local humanoid = personaje and personaje:FindFirstChildOfClass("Humanoid")
+		local raiz = personaje and personaje:FindFirstChild("HumanoidRootPart")
+		if not humanoid or not raiz then
+			continue
+		end
+
+		local v = raiz.AssemblyLinearVelocity
+		local moviendose = Vector3.new(v.X, 0, v.Z).Magnitude > 1
+		local corriendo = estado.correr and not estado.agachado and not estado.agotado and moviendose
+
+		if corriendo then
+			estado.estamina = math.max(0, estado.estamina - ESTAMINA_MAXIMA / SEGUNDOS_VACIAR * dt)
+			if estado.estamina == 0 then
+				estado.agotado = true
+			end
+		else
+			local segundos = if moviendose then SEGUNDOS_LLENAR_CAMINANDO else SEGUNDOS_LLENAR_QUIETO
+			estado.estamina = math.min(ESTAMINA_MAXIMA, estado.estamina + ESTAMINA_MAXIMA / segundos * dt)
+			if estado.estamina >= MINIMO_TRAS_AGOTARSE then
+				estado.agotado = false
+			end
+		end
+
+		local visible = math.floor(estado.estamina + 0.5)
+		if jugador:GetAttribute("Estamina") ~= visible then
+			jugador:SetAttribute("Estamina", visible)
+		end
+
+		if personaje:GetAttribute("Agachado") ~= estado.agachado then
+			personaje:SetAttribute("Agachado", estado.agachado)
+		end
+		local velocidades = Poses.VELOCIDAD
+		local velocidad = if estado.agachado
+			then velocidades.agachado
+			elseif estado.correr and not estado.agotado then velocidades.correr
+			else velocidades.caminar
+		if humanoid.WalkSpeed ~= velocidad then
+			humanoid.WalkSpeed = velocidad
+		end
+	end
+end)
+
+Players.PlayerAdded:Connect(alEntrar)
+Players.PlayerRemoving:Connect(function(jugador)
+	estados[jugador] = nil
+end)
+for _, jugador in Players:GetPlayers() do
+	task.spawn(alEntrar, jugador)
+end

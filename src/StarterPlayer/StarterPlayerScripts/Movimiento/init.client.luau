@@ -1,18 +1,49 @@
--- Animación por código para personajes R15: reposo, caminar y correr. No usa assets.
--- Cada cliente anima a todos los jugadores (Transform no se replica).
--- Saltar, caer, trepar, nadar y sentarse siguen con la animación normal de Roblox.
+-- Animaciones R15 por código: caminar, correr (Shift), saltar y agacharse (C).
+-- Cada cliente anima a todos los jugadores, porque Transform no se replica.
+-- Trepar, nadar y sentarse usan la animación normal de Roblox, con un fundido al entrar y salir.
 
 local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local ContextActionService = game:GetService("ContextActionService")
 
--- Ajusta estos valores para cambiar el estilo.
-local VELOCIDAD_CORRER = 20 -- a esta velocidad la zancada es la de correr
-local ZANCADA = { caminar = 5, correr = 9 } -- studs por cada paso doble
-local PIERNA = { caminar = 30, correr = 55 } -- grados
-local BRAZO = { caminar = 25, correr = 60 }
-local INCLINACION = { caminar = 3, correr = 14 }
+local Poses = require(ReplicatedStorage:WaitForChild("Poses"))
+local remoto = ReplicatedStorage:WaitForChild("EstadoMovimiento")
 
-local estados = setmetatable({}, { __mode = "k" }) -- personaje -> { fase, peso, joints }
+local local_ = Players.LocalPlayer
+local estados = setmetatable({}, { __mode = "k" }) -- personaje -> { pose, joints, mezcla }
+local quiereCorrer, quiereAgacharse = false, false
+local fovActual = Poses.FOV.normal
+local FUNDIDO = 0.25 -- segundos entre las animaciones por código y las de Roblox
+
+local function enviar()
+	remoto:FireServer(quiereCorrer, quiereAgacharse)
+end
+
+ContextActionService:BindAction("Correr", function(_, estado)
+	quiereCorrer = estado == Enum.UserInputState.Begin
+	if quiereCorrer then
+		quiereAgacharse = false
+	end
+	enviar()
+	return Enum.ContextActionResult.Pass
+end, true, Enum.KeyCode.LeftShift, Enum.KeyCode.ButtonL3)
+
+ContextActionService:BindAction("Agacharse", function(_, estado)
+	if estado == Enum.UserInputState.Begin then
+		quiereAgacharse = not quiereAgacharse
+		enviar()
+	end
+	return Enum.ContextActionResult.Sink
+end, true, Enum.KeyCode.C, Enum.KeyCode.ButtonB)
+
+ContextActionService:SetTitle("Correr", "Correr")
+ContextActionService:SetTitle("Agacharse", "Agachar")
+
+-- El servidor reinicia el estado en cada personaje nuevo.
+local_.CharacterAdded:Connect(function()
+	quiereCorrer, quiereAgacharse = false, false
+end)
 
 local function buscarArticulaciones(personaje)
 	local joints = {}
@@ -25,10 +56,6 @@ local function buscarArticulaciones(personaje)
 	return joints
 end
 
-local function mezclar(a, b, t)
-	return a + (b - a) * t
-end
-
 local function animar(personaje, dt)
 	local humanoid = personaje:FindFirstChildOfClass("Humanoid")
 	local raiz = personaje:FindFirstChild("HumanoidRootPart")
@@ -38,56 +65,40 @@ local function animar(personaje, dt)
 
 	local estado = estados[personaje]
 	if not estado then
-		estado = { fase = 0, peso = 0, joints = {} }
+		estado = { pose = Poses.nuevoEstado(), joints = {}, mezcla = 1 }
 		estados[personaje] = estado
 	end
-	-- El personaje puede terminar de cargar después: se vuelve a buscar hasta tener las piernas.
 	if not (estado.joints.LeftHip and estado.joints.LeftHip.Parent) then
 		estado.joints = buscarArticulaciones(personaje)
 	end
 
 	local s = humanoid:GetState()
-	if s ~= Enum.HumanoidStateType.Running and s ~= Enum.HumanoidStateType.RunningNoPhysics then
+	local deRoblox = s == Enum.HumanoidStateType.Climbing
+		or s == Enum.HumanoidStateType.Swimming
+		or s == Enum.HumanoidStateType.Seated
+	estado.mezcla = math.clamp(estado.mezcla + (if deRoblox then -dt else dt) / FUNDIDO, 0, 1)
+	if estado.mezcla == 0 then
 		return
 	end
+	local mezcla = estado.mezcla * estado.mezcla * (3 - 2 * estado.mezcla)
 
 	local v = raiz.AssemblyLinearVelocity
-	local velocidad = Vector3.new(v.X, 0, v.Z).Magnitude
-	local carrera = math.clamp((velocidad - 8) / (VELOCIDAD_CORRER - 8), 0, 1)
-	-- peso: 0 = reposo, 1 = en movimiento. Cambia suave para que no haya saltos.
-	estado.peso = mezclar(estado.peso, math.clamp(velocidad / 8, 0, 1), math.min(1, dt * 10))
-	local zancada = mezclar(ZANCADA.caminar, ZANCADA.correr, carrera)
-	estado.fase = (estado.fase + velocidad / zancada * math.pi * 2 * dt) % (math.pi * 2)
+	local enAire = s == Enum.HumanoidStateType.Jumping or s == Enum.HumanoidStateType.Freefall
+	local pose = Poses.calcular(estado.pose, {
+		velocidad = Vector3.new(v.X, 0, v.Z).Magnitude,
+		velocidadY = v.Y,
+		enAire = enAire,
+		agachado = personaje:GetAttribute("Agachado") == true,
+		tiempo = os.clock(),
+	}, dt)
 
-	local p = estado.peso
-	local seno = math.sin(estado.fase)
-	local pierna = mezclar(PIERNA.caminar, PIERNA.correr, carrera) * p
-	local brazo = mezclar(BRAZO.caminar, BRAZO.correr, carrera) * p
-	local respira = math.sin(os.clock() * 2) * (1 - p)
-
-	local function poner(nombre, x, z, y)
+	for nombre, a in pose do
 		local joint = estado.joints[nombre]
 		if joint then
-			joint.Transform = CFrame.new(0, y or 0, 0) * CFrame.Angles(math.rad(x), 0, math.rad(z or 0))
+			local meta = CFrame.new(a.lado, a.subir, 0) * CFrame.Angles(math.rad(a.x), math.rad(a.y), math.rad(a.z))
+			joint.Transform = if mezcla < 1 then joint.Transform:Lerp(meta, mezcla) else meta
 		end
 	end
-
-	-- x positivo: hacia delante. La rodilla dobla hacia atrás y el codo hacia delante.
-	poner("Root", 0, 0, math.abs(math.cos(estado.fase)) * mezclar(0.08, 0.2, carrera) * p)
-	poner("Waist", -mezclar(INCLINACION.caminar, INCLINACION.correr, carrera) * p + respira * 1.5)
-	poner("Neck", respira)
-	poner("LeftHip", seno * pierna)
-	poner("RightHip", -seno * pierna)
-	poner("LeftKnee", -(5 + math.max(0, math.cos(estado.fase)) * pierna * 1.4) * p)
-	poner("RightKnee", -(5 + math.max(0, -math.cos(estado.fase)) * pierna * 1.4) * p)
-	poner("LeftAnkle", 0)
-	poner("RightAnkle", 0)
-	poner("LeftShoulder", -seno * brazo, -5 - respira)
-	poner("RightShoulder", seno * brazo, 5 + respira)
-	poner("LeftElbow", 10 + mezclar(10, 70, carrera) * p)
-	poner("RightElbow", 10 + mezclar(10, 70, carrera) * p)
-	poner("LeftWrist", 0)
-	poner("RightWrist", 0)
 end
 
 -- PreSimulation va después del Animator, así estos valores mandan sobre la animación normal.
@@ -97,4 +108,23 @@ RunService.PreSimulation:Connect(function(dt)
 			animar(jugador.Character, dt)
 		end
 	end
+end)
+
+-- El FOV y la altura de la cámara solo cambian para quien juega.
+RunService.RenderStepped:Connect(function(dt)
+	local camara = workspace.CurrentCamera
+	local personaje = local_.Character
+	local humanoid = personaje and personaje:FindFirstChildOfClass("Humanoid")
+	local raiz = personaje and personaje:FindFirstChild("HumanoidRootPart")
+	if not camara or not humanoid or not raiz then
+		return
+	end
+	local v = raiz.AssemblyLinearVelocity
+	local corriendo = quiereCorrer and Vector3.new(v.X, 0, v.Z).Magnitude > Poses.VELOCIDAD.caminar + 2
+	local meta = corriendo and Poses.FOV.correr or Poses.FOV.normal
+	fovActual += (meta - fovActual) * math.min(1, dt * 7)
+	camara.FieldOfView = fovActual
+
+	local altura = personaje:GetAttribute("Agachado") and -1.4 or 0
+	humanoid.CameraOffset = humanoid.CameraOffset:Lerp(Vector3.new(0, altura, 0), math.min(1, dt * 10))
 end)
