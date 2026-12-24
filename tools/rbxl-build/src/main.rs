@@ -7,7 +7,10 @@
 //! - A script that both have takes its properties from src.
 //! - Anything else that both have, services included, stays as it is in the map.
 
-use rbx_dom_weak::{types::Ref, WeakDom};
+use rbx_dom_weak::{
+    types::{Enum, Ref, Variant},
+    WeakDom,
+};
 use std::{collections::HashSet, env, error::Error, fs::File, io::BufReader, io::BufWriter};
 
 fn is_script(class: &str) -> bool {
@@ -80,6 +83,58 @@ fn unknown_scripts(map: &WeakDom, used: &HashSet<Ref>) -> Vec<String> {
     found
 }
 
+/// Ajustes de rendimiento que no se notan a la vista. El mapa original no se toca.
+fn optimize(map: &mut WeakDom) {
+    const TINY: f32 = 1.0; // studs: ningún lado de la pieza llega a esto
+    let (mut tiny, mut city_models) = (0, Vec::new());
+    let mut workspace = None;
+    let mut pending: Vec<Ref> = map.root().children().to_vec();
+    while let Some(referent) = pending.pop() {
+        let instance = map.get_by_ref(referent).unwrap();
+        pending.extend(instance.children().iter().copied());
+        if instance.class.as_str() == "Workspace" {
+            workspace = Some(referent);
+        }
+        if instance.class.as_str() == "Model" && instance.name.starts_with("city map") {
+            city_models.extend(instance.children().iter().copied());
+        }
+        // Asientos y spawns necesitan CanTouch; por eso solo estas clases.
+        if !matches!(instance.class.as_str(), "Part" | "WedgePart") {
+            continue;
+        }
+        let small = instance.properties.iter().any(|(key, value)| {
+            matches!(key.as_str(), "Size" | "size")
+                && matches!(value, Variant::Vector3(s) if s.x.max(s.y).max(s.z) < TINY)
+        });
+        if small {
+            let part = map.get_by_ref_mut(referent).unwrap();
+            for name in ["CastShadow", "CanCollide", "CanTouch"] {
+                part.properties.insert(name.into(), Variant::Bool(false));
+            }
+            tiny += 1;
+        }
+    }
+    // Los edificios lejanos se ven como una malla simple en lugar de desaparecer.
+    for referent in city_models {
+        let child = map.get_by_ref_mut(referent).unwrap();
+        // Solo los modelos grandes: en uno pequeño no compensa.
+        if child.class.as_str() == "Model" && child.children().len() >= 30 {
+            child
+                .properties
+                .insert("LevelOfDetail".into(), Variant::Enum(Enum::from_u32(1)));
+        }
+    }
+    if let Some(referent) = workspace {
+        let properties = &mut map.get_by_ref_mut(referent).unwrap().properties;
+        properties.insert("StreamingEnabled".into(), Variant::Bool(true));
+        properties.insert("StreamingMinRadius".into(), Variant::Int32(256));
+        properties.insert("StreamingTargetRadius".into(), Variant::Int32(1536));
+        // Solo descarga zonas lejanas si al dispositivo le falta memoria.
+        properties.insert("StreamOutBehavior".into(), Variant::Enum(Enum::from_u32(1)));
+    }
+    println!("Optimized {tiny} tiny parts; streaming on");
+}
+
 fn main() -> Result<(), Box<dyn Error>> {
     let args: Vec<String> = env::args().skip(1).collect();
     let [map_path, src_path, output] = args.as_slice() else {
@@ -96,6 +151,8 @@ fn main() -> Result<(), Box<dyn Error>> {
     for path in unknown_scripts(&map, &used) {
         println!("::warning::el mapa trae un script que no está en src/: {path}");
     }
+
+    optimize(&mut map);
 
     let roots = map.root().children().to_vec();
     rbx_binary::to_writer(BufWriter::new(File::create(output)?), &map, &roots)?;

@@ -101,8 +101,24 @@ def musica(bpm=138):
                 sumar(x, caja * (0.3 + i / 10), ini + 2 * negra + i * negra / 4)
     return x
 
+def golpe_seco(seg, bajo, alto, caida, grave, peso):
+    r = ruido(seg, bajo, alto); t = np.arange(len(r)) / SR
+    x = r * np.exp(-t * caida)
+    g = tono(grave, grave * 0.6, seg)[:len(x)]
+    x[:len(g)] += g * np.exp(-t[:len(g)] * caida) * peso
+    x[:80] *= np.linspace(0, 1, 80)
+    return x
+
+def paso_concreto(): return golpe_seco(0.16, 500, 3500, 38, 120, 0.5)
+def paso_pasto(): return golpe_seco(0.22, 1500, 7000, 20, 90, 0.2)
+def paso_madera(): return golpe_seco(0.2, 150, 1400, 30, 190, 1.1)
+def salto(): return golpe_seco(0.22, 700, 4000, 16, 160, 0.15)
+def aterrizaje(): return golpe_seco(0.35, 120, 2200, 16, 70, 1.4)
+
 OUT.mkdir(parents=True, exist_ok=True)
-for nombre, hacer in [('pajaros', pajaros), ('grillos', grillos), ('viento', viento), ('lluvia', lluvia), ('musica', musica)]:
+for nombre, hacer in [('pajaros', pajaros), ('grillos', grillos), ('viento', viento), ('lluvia', lluvia), ('musica', musica),
+                      ('paso_concreto', paso_concreto), ('paso_pasto', paso_pasto), ('paso_madera', paso_madera),
+                      ('salto', salto), ('aterrizaje', aterrizaje)]:
     x = hacer(); x = x / np.abs(x).max() * (0.35 if nombre == 'viento' else 0.8)
     subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-f', 'f32le', '-ar', str(SR), '-ac', '1', '-i', '-',
                     '-b:a', '128k', str(OUT / f'{nombre}.mp3')], input=x.astype(np.float32).tobytes(), check=True)

@@ -1,0 +1,7 @@
+local Reglas = require("../../src/ReplicatedStorage/Reglas")
+assert(Reglas.danoCaida(53) == 0, "un salto normal no hace daño")
+assert(Reglas.danoCaida(108) > 20 and Reglas.danoCaida(108) < 40, "caída media: daño moderado")
+assert(Reglas.danoCaida(500) == Reglas.CAIDA_MAXIMO, "el daño tiene tope")
+assert(Reglas.acercar(10, 22, 0.1) == 13, "acelera poco a poco")
+assert(Reglas.acercar(22, 5, 1) == 5, "no se pasa al frenar")
+print("PASS: reglas")

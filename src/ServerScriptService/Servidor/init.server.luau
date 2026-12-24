@@ -5,6 +5,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local Poses = require(ReplicatedStorage:WaitForChild("Poses"))
+local Reglas = require(ReplicatedStorage:WaitForChild("Reglas"))
 
 -- Quita la placa de plantilla y busca una superficie real de la ciudad para el spawn.
 local function prepararSpawnDelMapa()
@@ -154,13 +155,17 @@ local remoto = Instance.new("RemoteEvent")
 remoto.Name = "EstadoMovimiento"
 remoto.Parent = ReplicatedStorage
 
+local salto = Instance.new("RemoteEvent")
+salto.Name = "Salto"
+salto.Parent = ReplicatedStorage
+
 local estados = {} -- jugador -> { correr, agachado, estamina, agotado }
 
 local function alEntrar(jugador)
 	if estados[jugador] then
 		return
 	end
-	local estado = { correr = false, agachado = false, estamina = ESTAMINA_MAXIMA, agotado = false }
+	local estado = { correr = false, agachado = false, estamina = ESTAMINA_MAXIMA, agotado = false, pausa = 0, caida = 0, ultimoSalto = 0 }
 	if spawnDelMapa then
 		jugador.RespawnLocation = spawnDelMapa
 	end
@@ -171,7 +176,9 @@ local function alEntrar(jugador)
 	local function alAparecer(personaje)
 		estado.correr, estado.agachado, estado.agotado = false, false, false
 		estado.estamina = ESTAMINA_MAXIMA
+		estado.pausa, estado.caida, estado.pose, estado.joints = 0, 0, nil, nil
 		personaje:SetAttribute("Agachado", false)
+		personaje:SetAttribute("VelocidadMeta", Poses.VELOCIDAD.caminar)
 		local humanoid = personaje:WaitForChild("Humanoid")
 		humanoid.MaxHealth = VIDA_MAXIMA
 		humanoid.Health = VIDA_MAXIMA
@@ -191,6 +198,80 @@ remoto.OnServerEvent:Connect(function(jugador, correr, agachado)
 	estado.correr, estado.agachado = correr, agachado
 end)
 
+-- Cada salto gasta estamina. El cliente avisa; aquí se cobra.
+salto.OnServerEvent:Connect(function(jugador)
+	local estado = estados[jugador]
+	if not estado or os.clock() - estado.ultimoSalto < 0.4 then
+		return
+	end
+	estado.ultimoSalto = os.clock()
+	estado.estamina = math.max(0, estado.estamina - Reglas.SALTO_COSTE)
+	estado.pausa = Reglas.SALTO_PAUSA
+	if estado.estamina == 0 then
+		estado.agotado = true
+	end
+end)
+
+local function danoPorCaida(estado, humanoid, velocidadY)
+	local s = humanoid:GetState()
+	if s == Enum.HumanoidStateType.Swimming or s == Enum.HumanoidStateType.Climbing then
+		estado.caida = 0
+	elseif velocidadY < -5 then
+		estado.caida = math.max(estado.caida, -velocidadY)
+	elseif estado.caida > 0 then
+		local dano = Reglas.danoCaida(estado.caida)
+		estado.caida = 0
+		if dano > 0 then
+			humanoid:TakeDamage(dano)
+		end
+	end
+end
+
+-- El servidor también dobla el cuerpo al agacharse: así la zona donde te pueden
+-- dar baja de verdad, y la caja invisible de la raíz no cuenta para los rayos.
+local function cuerpoAgachado(jugador, estado, dt)
+	local personaje = jugador.Character
+	local raiz = personaje and personaje:FindFirstChild("HumanoidRootPart")
+	if not raiz or (not estado.agachado and not estado.pose) then
+		return
+	end
+	if not estado.pose then
+		estado.pose, estado.joints = Poses.nuevoEstado(), {}
+		for _, d in personaje:GetDescendants() do
+			if d:IsA("Motor6D") or d:IsA("AnimationConstraint") then
+				estado.joints[d.Name] = d
+			end
+		end
+	end
+	raiz.CanQuery = not estado.agachado
+	local v = raiz.AssemblyLinearVelocity
+	local pose = Poses.calcular(estado.pose, {
+		velocidad = Vector3.new(v.X, 0, v.Z).Magnitude,
+		velocidadY = v.Y,
+		enAire = false,
+		agachado = estado.agachado,
+		tiempo = os.clock(),
+	}, dt)
+	local listo = not estado.agachado and estado.pose.agachado.x < 0.02
+	for nombre, a in pose do
+		local joint = estado.joints[nombre]
+		if joint then
+			joint.Transform = if listo
+				then CFrame.identity
+				else CFrame.new(a.lado, a.subir, 0) * CFrame.Angles(math.rad(a.x), math.rad(a.y), math.rad(a.z))
+		end
+	end
+	if listo then
+		estado.pose, estado.joints = nil, nil
+	end
+end
+
+RunService.PreSimulation:Connect(function(dt)
+	for jugador, estado in estados do
+		cuerpoAgachado(jugador, estado, dt)
+	end
+end)
+
 RunService.Heartbeat:Connect(function(dt)
 	for jugador, estado in estados do
 		local personaje = jugador.Character
@@ -204,12 +285,15 @@ RunService.Heartbeat:Connect(function(dt)
 		local moviendose = Vector3.new(v.X, 0, v.Z).Magnitude > 1
 		local corriendo = estado.correr and not estado.agachado and not estado.agotado and moviendose
 
+		danoPorCaida(estado, humanoid, v.Y)
+		estado.pausa = math.max(0, estado.pausa - dt)
+
 		if corriendo then
 			estado.estamina = math.max(0, estado.estamina - ESTAMINA_MAXIMA / SEGUNDOS_VACIAR * dt)
 			if estado.estamina == 0 then
 				estado.agotado = true
 			end
-		else
+		elseif estado.pausa == 0 then
 			local segundos = if moviendose then SEGUNDOS_LLENAR_CAMINANDO else SEGUNDOS_LLENAR_QUIETO
 			estado.estamina = math.min(ESTAMINA_MAXIMA, estado.estamina + ESTAMINA_MAXIMA / segundos * dt)
 			if estado.estamina >= MINIMO_TRAS_AGOTARSE then
@@ -230,8 +314,9 @@ RunService.Heartbeat:Connect(function(dt)
 			then velocidades.agachado
 			elseif estado.correr and not estado.agotado then velocidades.correr
 			else velocidades.caminar
-		if humanoid.WalkSpeed ~= velocidad then
-			humanoid.WalkSpeed = velocidad
+		-- El cliente acelera y frena poco a poco hacia esta velocidad.
+		if personaje:GetAttribute("VelocidadMeta") ~= velocidad then
+			personaje:SetAttribute("VelocidadMeta", velocidad)
 		end
 	end
 end)
