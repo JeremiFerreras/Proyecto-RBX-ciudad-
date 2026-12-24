@@ -7,6 +7,8 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local ContextActionService = game:GetService("ContextActionService")
 local SoundService = game:GetService("SoundService")
+local ContentProvider = game:GetService("ContentProvider")
+local UserInputService = game:GetService("UserInputService")
 
 local Poses = require(ReplicatedStorage:WaitForChild("Poses"))
 local Reglas = require(ReplicatedStorage:WaitForChild("Reglas"))
@@ -68,6 +70,18 @@ local RESPALDO = {
 local TONO_SUELO = { concreto = 1, pasto = 0.75, madera = 0.88 }
 local azar = Random.new()
 
+-- Se cargan al entrar para que el primer paso no salga cortado o mudo.
+task.spawn(function()
+	local lista = {}
+	for nombre, id in Ambiente.PASOS do
+		local respaldo = RESPALDO[if string.sub(nombre, 1, 4) == "paso" then "paso" else nombre]
+		local s = Instance.new("Sound")
+		s.SoundId = if id ~= 0 then `rbxassetid://{id}` else respaldo.id
+		table.insert(lista, s)
+	end
+	ContentProvider:PreloadAsync(lista)
+end)
+
 local function sonar(raiz, tipo, material, volumen)
 	local suelo = SUELO[material] or "concreto"
 	local nombre = if tipo == "paso" then "paso_" .. suelo else tipo
@@ -108,10 +122,21 @@ local function efectos(personaje, humanoid, raiz, estado, velocidad)
 			sonar(raiz, "paso", material, if velocidad > 14 then 0.55 else 0.3)
 		end
 	end
-	if pose.enAire ~= estado.enAire then
+	if pose.enAire then
+		-- Se guarda la caída más rápida para que el golpe suene según la altura.
+		estado.caida = math.max(estado.caida or 0, -raiz.AssemblyLinearVelocity.Y)
+	end
+	if pose.enAire ~= (estado.enAire == true) then
 		estado.enAire = pose.enAire
 		if cerca then
-			sonar(raiz, if pose.enAire then "salto" else "aterrizaje", material, 0.45)
+			if pose.enAire then
+				sonar(raiz, "salto", material, 0.4)
+			else
+				sonar(raiz, "aterrizaje", material, math.clamp((estado.caida or 0) / 100, 0.25, 0.9))
+			end
+		end
+		if not pose.enAire then
+			estado.caida = 0
 		end
 	end
 end
@@ -184,6 +209,14 @@ RunService.PreSimulation:Connect(function(dt)
 	end
 end)
 
+-- Saltar estando agachado solo te pone de pie.
+UserInputService.JumpRequest:Connect(function()
+	if quiereAgacharse then
+		quiereAgacharse = false
+		enviar()
+	end
+end)
+
 -- Salto: cuesta estamina y sin suficiente no se puede saltar.
 local function prepararSalto(personaje)
 	local humanoid = personaje:WaitForChild("Humanoid")
@@ -214,6 +247,7 @@ RunService.RenderStepped:Connect(function(dt)
 	humanoid:SetStateEnabled(
 		Enum.HumanoidStateType.Jumping,
 		(local_:GetAttribute("Estamina") or 100) >= Reglas.SALTO_COSTE
+			and personaje:GetAttribute("Agachado") ~= true
 	)
 
 	local v = raiz.AssemblyLinearVelocity

@@ -106,7 +106,13 @@ fn optimize(map: &mut WeakDom) {
             matches!(key.as_str(), "Size" | "size")
                 && matches!(value, Variant::Vector3(s) if s.x.max(s.y).max(s.z) < TINY)
         });
-        if small {
+        // El tamaño visible de una pieza con malla lo da la malla, no la pieza
+        // (y las uniones sostienen objetos): esas no se tocan.
+        let plain = instance.children().iter().all(|child| {
+            let class = map.get_by_ref(*child).unwrap().class.as_str();
+            !(class.ends_with("Mesh") || class.ends_with("Weld") || class == "Snap")
+        });
+        if small && plain {
             let part = map.get_by_ref_mut(referent).unwrap();
             for name in ["CastShadow", "CanCollide", "CanTouch"] {
                 part.properties.insert(name.into(), Variant::Bool(false));
