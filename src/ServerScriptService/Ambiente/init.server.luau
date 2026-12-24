@@ -116,7 +116,7 @@ for _, d in workspace:GetDescendants() do
 	if d:IsA("PointLight") then
 		local p = d.Parent
 		if p and p.Name == "Street Lamp" then
-			d.Color, d.Range, d.Brightness, d.Shadows = rgb(255, 205, 140), 34, 1.6, false
+			d.Color, d.Range, d.Brightness, d.Shadows = rgb(255, 205, 140), 44, 1.6, false
 			table.insert(luces, d)
 		elseif p and p:IsA("BasePart") and p.Size.Magnitude < 1 then
 			d.Color, d.Shadows = rgb(255, 214, 160), false
@@ -179,7 +179,7 @@ for _, calle in calles do
 	local punto = calle.Position + Vector3.new(0, s.Y / 2 + 0.05, 0)
 	local lejos = true
 	for _, otro in puestas do
-		if (otro - punto).Magnitude < 90 then
+		if (otro - punto).Magnitude < 117 then
 			lejos = false
 			break
 		end
