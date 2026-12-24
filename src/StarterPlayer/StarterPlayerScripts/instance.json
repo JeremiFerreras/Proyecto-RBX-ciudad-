@@ -22,10 +22,12 @@
   ],
   "children": [
     "StarterPlayer/StarterPlayerScripts/Movimiento",
-    "StarterPlayer/StarterPlayerScripts/HUD"
+    "StarterPlayer/StarterPlayerScripts/HUD",
+    "StarterPlayer/StarterPlayerScripts/Ambiente"
   ],
   "layout": [
     false,
+    true,
     true,
     true
   ]

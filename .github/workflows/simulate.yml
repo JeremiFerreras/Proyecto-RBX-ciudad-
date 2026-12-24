@@ -2,7 +2,7 @@ name: Simulate game (physics, logic, visuals)
 
 on:
   push:
-    branches: [main]
+    branches: [main, ambiente-urbano]
     paths:
       - "src/**"
       - "sim/**"

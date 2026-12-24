@@ -21,10 +21,12 @@
     }
   ],
   "children": [
-    "ServerScriptService/Servidor"
+    "ServerScriptService/Servidor",
+    "ServerScriptService/Ambiente"
   ],
   "layout": [
     false,
+    true,
     true
   ]
 }
