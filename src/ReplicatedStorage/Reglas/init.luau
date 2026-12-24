@@ -15,6 +15,16 @@ function Reglas.danoCaida(velocidad)
 	return math.clamp((velocidad - Reglas.CAIDA_SEGURA) * Reglas.CAIDA_DANO, 0, Reglas.CAIDA_MAXIMO)
 end
 
+-- Daño en pantalla: desde qué parte de la vida empieza a teñirse.
+Reglas.VIDA_BAJA = 0.4
+Reglas.VIDA_CRITICA = 0.1
+
+-- 0 = pantalla limpia, 1 = casi toda roja.
+function Reglas.rojo(vida, maxima)
+	local parte = if maxima > 0 then vida / maxima else 0
+	return math.clamp((Reglas.VIDA_BAJA - parte) / (Reglas.VIDA_BAJA - Reglas.VIDA_CRITICA), 0, 1)
+end
+
 function Reglas.acercar(actual, meta, dt)
 	if actual < meta then
 		return math.min(meta, actual + Reglas.ACELERAR * dt)

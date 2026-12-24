@@ -297,7 +297,8 @@ RunService.Heartbeat:Connect(function(dt)
 			if estado.estamina == 0 then
 				estado.agotado = true
 			end
-		elseif estado.pausa == 0 then
+		elseif estado.pausa == 0 and not (estado.agachado and moviendose) then
+			-- Agachado y en movimiento no se gasta ni se recupera.
 			local segundos = if moviendose then SEGUNDOS_LLENAR_CAMINANDO else SEGUNDOS_LLENAR_QUIETO
 			estado.estamina = math.min(ESTAMINA_MAXIMA, estado.estamina + ESTAMINA_MAXIMA / segundos * dt)
 			if estado.estamina >= MINIMO_TRAS_AGOTARSE then

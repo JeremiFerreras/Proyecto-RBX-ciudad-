@@ -4,4 +4,7 @@ assert(Reglas.danoCaida(108) > 20 and Reglas.danoCaida(108) < 40, "caída media:
 assert(Reglas.danoCaida(500) == Reglas.CAIDA_MAXIMO, "el daño tiene tope")
 assert(Reglas.acercar(10, 22, 0.1) == 13, "acelera poco a poco")
 assert(Reglas.acercar(22, 5, 1) == 5, "no se pasa al frenar")
+assert(Reglas.rojo(150, 150) == 0 and Reglas.rojo(90, 150) == 0, "con bastante vida no se tiñe")
+assert(Reglas.rojo(15, 150) == 1 and Reglas.rojo(0, 150) == 1, "vida crítica: rojo completo")
+assert(Reglas.rojo(37, 150) > 0.4 and Reglas.rojo(37, 150) < 0.6, "a medias")
 print("PASS: reglas")

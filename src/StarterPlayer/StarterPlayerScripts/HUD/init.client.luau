@@ -2,10 +2,13 @@
 -- Todo se dibuja con instancias, sin imágenes subidas.
 
 local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local StarterGui = game:GetService("StarterGui")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
+
+local Reglas = require(ReplicatedStorage:WaitForChild("Reglas"))
 
 local jugador = Players.LocalPlayer
 
@@ -236,9 +239,88 @@ end
 jugador:GetAttributeChangedSignal("Dinero"):Connect(alCambiarDinero)
 alCambiarDinero()
 
+-- Respuesta al daño: destello, sacudida y pantalla roja con poca vida --------
+
+local ROJO = Color3.fromRGB(165, 0, 12)
+
+local capa = crear("ScreenGui", {
+	Name = "Dano",
+	ResetOnSpawn = false,
+	IgnoreGuiInset = true,
+	DisplayOrder = -1, -- por debajo del HUD, para que la vida se siga leyendo
+}, jugador:WaitForChild("PlayerGui"))
+
+local velo = caja(capa, 0, 0, 0, 0, ROJO, { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1 })
+
+-- Cuatro bordes que se apagan hacia el centro.
+local bordes = {}
+for _, b in {
+	{ ancla = Vector2.new(0, 0), x = 0, y = 0, ancho = 1, alto = 0.3, giro = 90 },
+	{ ancla = Vector2.new(0, 1), x = 0, y = 1, ancho = 1, alto = 0.3, giro = -90 },
+	{ ancla = Vector2.new(0, 0), x = 0, y = 0, ancho = 0.22, alto = 1, giro = 0 },
+	{ ancla = Vector2.new(1, 0), x = 1, y = 0, ancho = 0.22, alto = 1, giro = 180 },
+} do
+	local f = caja(capa, 0, 0, 0, 0, ROJO, {
+		AnchorPoint = b.ancla,
+		Position = UDim2.fromScale(b.x, b.y),
+		Size = UDim2.fromScale(b.ancho, b.alto),
+		BackgroundTransparency = 1,
+	})
+	crear("UIGradient", { Rotation = b.giro, Transparency = NumberSequence.new(0, 1) }, f)
+	table.insert(bordes, f)
+end
+
+local destello, sacudida = 0, 0
+local vidaRoja = 0 -- 0 limpio, 1 casi todo rojo
+local azar = Random.new()
+
+local function recibirDano(cantidad, maxima)
+	local fuerza = math.clamp(cantidad / maxima * 3, 0.25, 1)
+	destello = math.max(destello, fuerza)
+	sacudida = math.max(sacudida, fuerza)
+end
+
+RunService.RenderStepped:Connect(function(dt)
+	destello = math.max(0, destello - dt * 2.2)
+	local humanoid = jugador.Character and jugador.Character:FindFirstChildOfClass("Humanoid")
+	local meta = if humanoid then Reglas.rojo(humanoid.Health, humanoid.MaxHealth) else 0
+	vidaRoja += (meta - vidaRoja) * math.min(1, dt * 4)
+
+	-- Con poca vida late como un corazón.
+	local latido = math.max(0, math.sin(os.clock() * 6)) ^ 3 * vidaRoja * 0.1
+	local tinte = math.clamp(vidaRoja * 0.55 + latido + destello * 0.3, 0, 0.7)
+	velo.BackgroundTransparency = 1 - tinte
+	local orilla = math.clamp(math.max(vidaRoja, destello), 0, 1)
+	for _, f in bordes do
+		f.BackgroundTransparency = 1 - orilla
+	end
+end)
+
+-- La sacudida va después de la cámara de Roblox.
+RunService:BindToRenderStep("SacudidaDano", Enum.RenderPriority.Camera.Value + 2, function(dt)
+	if sacudida <= 0 then
+		return
+	end
+	sacudida = math.max(0, sacudida - dt * 3.5)
+	local camara = workspace.CurrentCamera
+	if camara then
+		local fuerza = math.rad(2.2) * sacudida * sacudida
+		camara.CFrame *= CFrame.Angles(
+			azar:NextNumber(-fuerza, fuerza),
+			azar:NextNumber(-fuerza, fuerza),
+			azar:NextNumber(-fuerza, fuerza)
+		)
+	end
+end)
+
 local function seguirVida(personaje)
 	local humanoid = personaje:WaitForChild("Humanoid")
+	local anterior = humanoid.Health
 	local function actualizar()
+		if humanoid.Health < anterior - 0.5 then
+			recibirDano(anterior - humanoid.Health, humanoid.MaxHealth)
+		end
+		anterior = humanoid.Health
 		numeroVida.Text = tostring(math.ceil(humanoid.Health))
 		maximoVida.Text = `/ {math.ceil(humanoid.MaxHealth)}`
 		animar(barraVida, 0.25, { Size = UDim2.fromScale(math.clamp(humanoid.Health / humanoid.MaxHealth, 0, 1), 1) })
