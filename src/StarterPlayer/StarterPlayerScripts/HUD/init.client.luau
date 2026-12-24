@@ -1,4 +1,4 @@
--- HUD: personaje, estamina, vida y dinero abajo a la izquierda, y barra de estamina al centro.
+-- HUD: retrato, vida, estamina y dinero abajo a la izquierda, y barra de estamina al centro.
 -- Todo se dibuja con instancias, sin imágenes subidas.
 
 local Players = game:GetService("Players")
@@ -13,9 +13,6 @@ local Reglas = require(ReplicatedStorage:WaitForChild("Reglas"))
 local jugador = Players.LocalPlayer
 
 local BLANCO = Color3.new(1, 1, 1)
-local AZUL = Color3.fromRGB(45, 165, 255)
-local GRIS = Color3.fromRGB(60, 66, 82)
-local OSCURO = Color3.fromRGB(10, 11, 16)
 
 local function crear(clase, propiedades, padre)
 	local objeto = Instance.new(clase)
@@ -87,26 +84,51 @@ StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.Health, false)
 
 local pantalla = crear("ScreenGui", { Name = "HUD", ResetOnSpawn = false }, jugador:WaitForChild("PlayerGui"))
 
--- Panel. En móvil va arriba para no tapar el joystick.
+-- Panel sin caja. En móvil va arriba para no tapar el joystick.
 local tactil = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
 local panel = crear("Frame", {
 	Name = "Panel",
 	BackgroundTransparency = 1,
-	Size = UDim2.fromOffset(400, 130),
+	Size = UDim2.fromOffset(470, 156),
 	AnchorPoint = Vector2.new(0, if tactil then 0 else 1),
 	Position = if tactil then UDim2.fromOffset(12, 56) else UDim2.new(0, 18, 1, -14),
 }, pantalla)
 -- El panel se dibuja grande y se reduce entero.
 crear("UIScale", { Scale = if tactil then 0.5 else 0.62 }, panel)
 
-local fondo = redondear(caja(panel, 56, 24, 340, 98, BLANCO), UDim.new(0, 36))
-crear("UIGradient", {
-	Color = ColorSequence.new(OSCURO),
-	Transparency = NumberSequence.new(0.08, 0.7),
-}, fondo)
+local NEGRO = Color3.new(0, 0, 0)
 
-local retrato = redondear(caja(panel, 0, 6, 122, 122, Color3.fromRGB(24, 29, 44)))
-crear("UIStroke", { Thickness = 3, Color = BLANCO, Transparency = 0.65 }, retrato)
+-- Sombra suave detrás de todo, para que se lea sobre cualquier fondo.
+for i = 0, 3 do
+	local capaSombra = redondear(caja(panel, 24 + i * 6, 6 + i * 7, 446 - i * 12, 150 - i * 14, NEGRO))
+	crear("UIGradient", {
+		Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0.84),
+			NumberSequenceKeypoint.new(0.55, 0.88),
+			NumberSequenceKeypoint.new(1, 1),
+		}),
+	}, capaSombra)
+end
+
+-- Texto con su sombra debajo. Devuelve una función para cambiarlo.
+local function rotulo(x, y, ancho, alto, contenido, tamano, color)
+	local sombra = texto(panel, x + 1, y + 3, ancho, alto, contenido, tamano, NEGRO)
+	sombra.TextTransparency = 0.45
+	local frente = texto(panel, x, y, ancho, alto, contenido, tamano, color)
+	sombra.Font, frente.Font = Enum.Font.GothamBlack, Enum.Font.GothamBlack
+	return function(nuevo)
+		sombra.Text, frente.Text = nuevo, nuevo
+	end, frente, sombra
+end
+
+-- Retrato circular
+redondear(caja(panel, 0, 24, 116, 116, NEGRO, { BackgroundTransparency = 0.55 }))
+local retrato = redondear(caja(panel, 0, 18, 116, 116, BLANCO))
+crear("UIGradient", {
+	Rotation = 90,
+	Color = ColorSequence.new(Color3.fromRGB(43, 51, 80), Color3.fromRGB(18, 20, 31)),
+}, retrato)
+crear("UIStroke", { Thickness = 3, Color = BLANCO, Transparency = 0.4 }, retrato)
 local foto = redondear(crear("ImageLabel", {
 	Size = UDim2.fromScale(1, 1),
 	BackgroundTransparency = 1,
@@ -124,38 +146,36 @@ task.spawn(function()
 	end
 end)
 
--- Aro de estamina: cada mitad es un círculo recortado cuyo borde se descubre girando un degradado.
-local aro = redondear(caja(panel, 93, 90, 38, 38, OSCURO))
-crear("UIStroke", { Thickness = 4, Color = GRIS }, aro)
-local function mitad(x)
-	local recorte = caja(aro, x, -6, 25, 50, BLANCO, { BackgroundTransparency = 1, ClipsDescendants = true })
-	local circulo = redondear(caja(recorte, -x, 6, 38, 38, BLANCO, { BackgroundTransparency = 1 }))
-	local borde = crear("UIStroke", { Thickness = 4, Color = AZUL }, circulo)
-	return crear("UIGradient", {
-		Transparency = NumberSequence.new({
-			NumberSequenceKeypoint.new(0, 0),
-			NumberSequenceKeypoint.new(0.5, 0),
-			NumberSequenceKeypoint.new(0.501, 1),
-			NumberSequenceKeypoint.new(1, 1),
-		}),
-	}, borde)
-end
-local derecha, izquierda = mitad(19), mitad(-6)
-local iconoAro = rayo(aro, 19, 19, 0.7)
+rotulo(132, 12, 300, 20, jugador.DisplayName, 16, BLANCO)
 
 -- Vida
-local numeroVida = texto(panel, 144, 36, 70, 28, "150", 28)
-local maximoVida = texto(panel, 204, 42, 80, 20, "/ 150", 13, Color3.fromRGB(150, 158, 178))
-local rielVida = redondear(caja(panel, 144, 70, 232, 14, Color3.fromRGB(55, 30, 38)))
-local barraVida = redondear(caja(rielVida, 0, 0, 0, 0, BLANCO, { Size = UDim2.fromScale(1, 1) }))
-crear("UIGradient", {
-	Rotation = 90,
-	Color = ColorSequence.new(Color3.fromRGB(255, 100, 110), Color3.fromRGB(205, 35, 60)),
-}, barraVida)
+local ponerVida = rotulo(132, 34, 110, 42, "150", 40, BLANCO)
+local ponerMaxima, etiquetaMaxima, sombraMaxima = rotulo(220, 48, 90, 22, "/ 150", 15, Color3.fromRGB(215, 218, 230))
 
--- Dinero
-local placa = redondear(caja(panel, 262, 92, 114, 24, Color3.fromRGB(70, 215, 125), { BackgroundTransparency = 0.82 }))
-local dinero = texto(placa, 0, 0, 114, 24, "$ 0", 18, Color3.fromRGB(125, 240, 160), Enum.TextXAlignment.Center)
+local ANCHO_VIDA, ANCHO_AGUANTE = 312, 264
+local function riel(y, ancho, alto)
+	return redondear(caja(panel, 132, y, ancho, alto, NEGRO, { BackgroundTransparency = 0.45 }))
+end
+local function relleno(padre, desde, hasta)
+	local f = redondear(caja(padre, 0, 0, 0, 0, BLANCO, { Size = UDim2.fromScale(1, 1) }))
+	crear("UIGradient", { Color = ColorSequence.new(desde, hasta) }, f)
+	return f
+end
+
+local rielVida = riel(84, ANCHO_VIDA, 15)
+local barraVida = relleno(rielVida, Color3.fromRGB(216, 31, 69), Color3.fromRGB(255, 107, 107))
+crear("UIStroke", { Thickness = 2, Color = Color3.fromRGB(255, 70, 90), Transparency = 0.7 }, barraVida)
+
+-- Estamina, pegada bajo la vida
+local rielAguante = riel(105, ANCHO_AGUANTE, 10)
+local barraAguante = relleno(rielAguante, Color3.fromRGB(31, 134, 255), Color3.fromRGB(100, 205, 255))
+
+-- Dinero, con lo que se acaba de ganar
+local ponerDinero = rotulo(132, 123, 220, 30, "$ 0", 24, BLANCO)
+local ganancia = texto(panel, 232, 116, 120, 20, "", 17, Color3.fromRGB(109, 255, 160))
+ganancia.Font = Enum.Font.GothamBlack
+ganancia.TextStrokeTransparency = 0.5
+ganancia.Visible = false
 
 -- Barra central
 local ANCHO = 200
@@ -199,19 +219,16 @@ local function animar(objeto, segundos, meta)
 	TweenService:Create(objeto, TweenInfo.new(segundos, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), meta):Play()
 end
 
--- El porcentaje se suaviza cuadro a cuadro para que aro y barra se muevan juntos.
+-- El porcentaje se suaviza cuadro a cuadro para que las dos barras se muevan juntas.
 local nivel, meta = 1, 1
 
 local function dibujar()
 	local p = math.clamp(nivel, 0, 1)
-	derecha.Rotation = math.clamp(p * 360, 0, 180)
-	izquierda.Rotation = math.clamp(p * 360, 180, 360)
+	barraAguante.Size = UDim2.fromScale(p, 1)
+	barraAguante.Visible = p > 0.01
 	blanca.Size = UDim2.fromOffset(ANCHO * p, 5)
 	brillo.Size = UDim2.fromOffset(ANCHO * p, 11)
 	blanca.Visible, brillo.Visible = p > 0.01, p > 0.01
-	for _, pieza in iconoAro do
-		pieza.BackgroundColor3 = if p > 0.01 then BLANCO else Color3.fromRGB(110, 115, 130)
-	end
 end
 dibujar()
 RunService.RenderStepped:Connect(function(dt)
@@ -233,8 +250,38 @@ end
 jugador:GetAttributeChangedSignal("Estamina"):Connect(alCambiarEstamina)
 alCambiarEstamina()
 
+local function conMiles(n)
+	local cifras = tostring(math.floor(n))
+	return (cifras:reverse():gsub("(%d%d%d)", "%1,"):reverse():gsub("^,", ""))
+end
+
+local dineroAnterior = jugador:GetAttribute("Dinero") or 0
+local ganado, aviso = 0, 0
+
 local function alCambiarDinero()
-	dinero.Text = `$ {jugador:GetAttribute("Dinero") or 0}`
+	local total = jugador:GetAttribute("Dinero") or 0
+	local cifra = `$ {conMiles(total)}`
+	ponerDinero(cifra)
+	if total > dineroAnterior then
+		-- Las ganancias seguidas se suman en el mismo aviso.
+		ganado += total - dineroAnterior
+		aviso += 1
+		local este = aviso
+		-- Se coloca justo después de la cifra (unos 17 px por carácter).
+		local x = 132 + #cifra * 17
+		ganancia.Text = `+ ${conMiles(ganado)}`
+		ganancia.Position = UDim2.fromOffset(x + 6, 129)
+		ganancia.TextTransparency, ganancia.TextStrokeTransparency = 0, 0.5
+		ganancia.Visible = true
+		animar(ganancia, 0.3, { Position = UDim2.fromOffset(x + 6, 124) })
+		task.delay(1.6, function()
+			if este == aviso then
+				animar(ganancia, 0.4, { TextTransparency = 1, TextStrokeTransparency = 1 })
+				ganado = 0
+			end
+		end)
+	end
+	dineroAnterior = total
 end
 jugador:GetAttributeChangedSignal("Dinero"):Connect(alCambiarDinero)
 alCambiarDinero()
@@ -321,8 +368,13 @@ local function seguirVida(personaje)
 			recibirDano(anterior - humanoid.Health, humanoid.MaxHealth)
 		end
 		anterior = humanoid.Health
-		numeroVida.Text = tostring(math.ceil(humanoid.Health))
-		maximoVida.Text = `/ {math.ceil(humanoid.MaxHealth)}`
+		local cifra = tostring(math.ceil(humanoid.Health))
+		ponerVida(cifra)
+		ponerMaxima(`/ {math.ceil(humanoid.MaxHealth)}`)
+		-- "/ 150" va justo después de la cifra (unos 28 px por dígito).
+		local x = 132 + #cifra * 28 + 8
+		etiquetaMaxima.Position = UDim2.fromOffset(x, 48)
+		sombraMaxima.Position = UDim2.fromOffset(x + 1, 51)
 		animar(barraVida, 0.25, { Size = UDim2.fromScale(math.clamp(humanoid.Health / humanoid.MaxHealth, 0, 1), 1) })
 	end
 	humanoid.HealthChanged:Connect(actualizar)
