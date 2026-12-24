@@ -98,7 +98,7 @@ fn optimize(map: &mut WeakDom) {
         if instance.class.as_str() == "Model" && instance.name.starts_with("city map") {
             city_models.extend(instance.children().iter().copied());
         }
-        // Asientos y spawns necesitan CanTouch; por eso solo estas clases.
+        // CanTouch se queda activo en todo: apagarlo casi no gana nada y rompe eventos Touched.
         if !matches!(instance.class.as_str(), "Part" | "WedgePart") {
             continue;
         }
@@ -114,13 +114,25 @@ fn optimize(map: &mut WeakDom) {
         });
         if small && plain {
             let part = map.get_by_ref_mut(referent).unwrap();
-            for name in ["CastShadow", "CanCollide", "CanTouch"] {
+            for name in ["CastShadow", "CanCollide"] {
                 part.properties.insert(name.into(), Variant::Bool(false));
             }
             tiny += 1;
         }
     }
-    // Los edificios lejanos se ven como una malla simple en lugar de desaparecer.
+    let mut touch = 0;
+    let all: Vec<Ref> = map.descendants().map(|i| i.referent()).collect();
+    for referent in all {
+        let instance = map.get_by_ref_mut(referent).unwrap();
+        for (name, value) in instance.properties.iter_mut() {
+            if name.as_str() == "CanTouch" && matches!(value, Variant::Bool(false)) {
+                *value = Variant::Bool(true);
+                touch += 1;
+            }
+        }
+    }
+    // La malla simple solo se usa en lo que queda más allá del radio de carga (antes de eso los
+    // edificios llegan completos); sin ella, a esa distancia desaparecerían.
     for referent in city_models {
         let child = map.get_by_ref_mut(referent).unwrap();
         // Solo los modelos grandes: en uno pequeño no compensa.
@@ -133,12 +145,12 @@ fn optimize(map: &mut WeakDom) {
     if let Some(referent) = workspace {
         let properties = &mut map.get_by_ref_mut(referent).unwrap().properties;
         properties.insert("StreamingEnabled".into(), Variant::Bool(true));
-        properties.insert("StreamingMinRadius".into(), Variant::Int32(256));
-        properties.insert("StreamingTargetRadius".into(), Variant::Int32(1536));
+        properties.insert("StreamingMinRadius".into(), Variant::Int32(512));
+        properties.insert("StreamingTargetRadius".into(), Variant::Int32(2048));
         // Solo descarga zonas lejanas si al dispositivo le falta memoria.
         properties.insert("StreamOutBehavior".into(), Variant::Enum(Enum::from_u32(1)));
     }
-    println!("Optimized {tiny} tiny parts; streaming on");
+    println!("Optimized {tiny} tiny parts; CanTouch on again in {touch}; streaming on");
 }
 
 fn main() -> Result<(), Box<dyn Error>> {
