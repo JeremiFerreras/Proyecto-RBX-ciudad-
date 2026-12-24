@@ -1,4 +1,4 @@
--- Detalles que solo existen cerca de cada jugador: polillas, lluvia y sonido.
+-- Detalles que solo existen cerca de cada jugador: hojas, polillas, lluvia y sonido.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -31,6 +31,58 @@ filtro.RespectCanCollide = true
 local function rayo(desde, direccion)
 	filtro.FilterDescendantsInstances = { carpeta, game:GetService("Players").LocalPlayer.Character }
 	return workspace:Raycast(desde, direccion, filtro)
+end
+
+local VIENTO = Vector3.new(1, 0, 0.35).Unit
+
+-- Hojas ----------------------------------------------------------------------------
+
+local HOJAS = {
+	Color3.fromRGB(122, 140, 60), Color3.fromRGB(170, 120, 45),
+	Color3.fromRGB(150, 80, 40), Color3.fromRGB(190, 160, 60),
+}
+local sueltos = {}
+for i = 1, 32 do
+	sueltos[i] = { parte = pieza("Hoja", Vector3.new(0.45, 0.03, 0.3), HOJAS[i % #HOJAS + 1]), vida = 0 }
+end
+
+local function nacer(s, centro)
+	-- Aparecen a barlovento para cruzar por delante del jugador.
+	local punto = centro
+		+ Vector3.new(azar:NextNumber(-45, 45), 25, azar:NextNumber(-45, 45))
+		- VIENTO * 10
+	local suelo = rayo(punto, Vector3.new(0, -80, 0))
+	s.suelo = if suelo then suelo.Position.Y else centro.Y - 3
+	s.posicion = Vector3.new(punto.X, s.suelo + azar:NextNumber(0.1, 5), punto.Z)
+	s.vida = azar:NextNumber(5, 10)
+	s.edad = 0
+	s.fase = azar:NextNumber(0, math.pi * 2)
+	s.rapidez = azar:NextNumber(2.5, 6)
+end
+
+local function moverSueltos(centro, t, dt)
+	local piezas, marcos = {}, {}
+	for _, s in sueltos do
+		if s.vida <= 0 or (s.posicion - centro).Magnitude > 75 then
+			nacer(s, centro)
+		end
+		s.vida -= dt
+		s.edad += dt
+		-- Ráfagas: el viento sube y baja; con él las hojas se levantan y vuelven al suelo.
+		local rafaga = math.max(0, math.sin(t * 0.6 + s.posicion.X * 0.05 + s.fase * 0.3))
+		local alto = s.suelo + 0.1 + rafaga * (1.2 + math.sin(t * 3 + s.fase))
+		local y = s.posicion.Y + (alto - s.posicion.Y) * math.min(1, dt * 1.5)
+		local lado = Vector3.new(-VIENTO.Z, 0, VIENTO.X) * math.sin(t * 2 + s.fase)
+		local avance = (VIENTO * s.rapidez + lado) * (0.15 + rafaga) * dt
+		s.posicion = Vector3.new(s.posicion.X + avance.X, math.max(y, s.suelo + 0.05), s.posicion.Z + avance.Z)
+		local giro = s.fase + t * 4 * rafaga
+		-- Crecen y encogen suave para no aparecer de golpe.
+		s.parte.Transparency = 1 - math.clamp(math.min(s.edad, s.vida) * 2, 0, 1)
+		table.insert(piezas, s.parte)
+		table.insert(marcos, CFrame.new(s.posicion)
+			* CFrame.Angles(math.sin(giro) * rafaga, s.fase + rafaga * t, math.cos(giro * 1.3) * rafaga))
+	end
+	workspace:BulkMoveTo(piezas, marcos, Enum.BulkMoveMode.FireCFrameChanged)
 end
 
 -- Polillas en los faroles más cercanos ----------------------------------------------
@@ -195,6 +247,7 @@ RunService.RenderStepped:Connect(function(dt)
 		charco.Position = if suelo then suelo.Position + Vector3.new(0, 0.1, 0) else centro - Vector3.new(0, 3, 0)
 	end
 
+	moverSueltos(centro, t, dt)
 	moverPolillas(t, noche and not lluvia)
 
 	nube.Position = camara.CFrame.Position + Vector3.new(0, 35, 0)
