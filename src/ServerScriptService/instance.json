@@ -22,10 +22,12 @@
   ],
   "children": [
     "ServerScriptService/Servidor",
-    "ServerScriptService/Ambiente"
+    "ServerScriptService/Ambiente",
+    "ServerScriptService/Puertas"
   ],
   "layout": [
     false,
+    true,
     true,
     true
   ]

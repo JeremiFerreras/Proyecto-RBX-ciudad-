@@ -14,6 +14,13 @@ El nombre actual es indefinido, no hay nombres.
 | `tests/luau/` | Pruebas unitarias. |
 | `.github/workflows/` | CI: construir el lugar y ejecutar pruebas y simulación. |
 
+## Lugares con interior
+
+Concesionario, comisaría (con celdas), armería, café de la esquina y almacén del puerto. Sus puertas,
+muebles y letreros están en el mapa, en `Workspace.Interiores`; `src/ServerScriptService/Puertas/` abre
+las puertas (tecla E) y escribe los letreros. Para añadir una puerta basta copiar un modelo `Puerta`
+(`Tirador`, y hojas `HojaA…`/`HojaB…` con su `Bisagra`).
+
 ## Generar el lugar
 
 GitHub lo hace solo al subir cambios: el workflow **Build Roblox Studio place** deja `place.rbxl` como
