@@ -5,6 +5,8 @@ on:
     branches: [ambiente-urbano]
     paths:
       - "tools/audio.py"
+      - ".github/workflows/generate-audio.yml"
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -37,5 +39,9 @@ jobs:
           git add assets/audio/*.mp3
           if ! git diff --cached --quiet; then
             git commit -m "Audio: generar loops originales del ambiente"
+            # The branch can move while the audio is being generated. Rebase the
+            # generated assets commit onto the newest branch before pushing.
+            git fetch origin ambiente-urbano
+            git rebase FETCH_HEAD
             git push origin HEAD:ambiente-urbano
           fi
