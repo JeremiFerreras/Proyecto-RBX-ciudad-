@@ -21,10 +21,12 @@
     }
   ],
   "children": [
-    "ReplicatedStorage/Poses"
+    "ReplicatedStorage/Poses",
+    "ReplicatedStorage/Ambiente"
   ],
   "layout": [
     false,
+    true,
     true
   ]
 }
