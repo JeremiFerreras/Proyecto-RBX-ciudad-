@@ -22,10 +22,12 @@
   ],
   "children": [
     "ReplicatedStorage/Poses",
-    "ReplicatedStorage/Ambiente"
+    "ReplicatedStorage/Ambiente",
+    "ReplicatedStorage/Marcha"
   ],
   "layout": [
     false,
+    true,
     true,
     true
   ]

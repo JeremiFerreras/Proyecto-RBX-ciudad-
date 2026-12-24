@@ -11,6 +11,8 @@ local jugador = Players.LocalPlayer
 
 local BLANCO = Color3.new(1, 1, 1)
 local AZUL = Color3.fromRGB(45, 165, 255)
+local ROJO = Color3.fromRGB(235, 55, 65)
+local DESTELLO_ROJO = 0.6 -- segundos en rojo al quedarse sin estamina
 local GRIS = Color3.fromRGB(60, 66, 82)
 local OSCURO = Color3.fromRGB(10, 11, 16)
 
@@ -123,7 +125,7 @@ end)
 
 -- Aro de estamina: cada mitad es un círculo recortado cuyo borde se descubre girando un degradado.
 local aro = redondear(caja(panel, 93, 90, 38, 38, OSCURO))
-crear("UIStroke", { Thickness = 4, Color = GRIS }, aro)
+local carril = crear("UIStroke", { Thickness = 4, Color = GRIS }, aro)
 local function mitad(x)
 	local recorte = caja(aro, x, -6, 25, 50, BLANCO, { BackgroundTransparency = 1, ClipsDescendants = true })
 	local circulo = redondear(caja(recorte, -x, 6, 38, 38, BLANCO, { BackgroundTransparency = 1 }))
@@ -187,10 +189,10 @@ local function aguja(alto, color, transparencia)
 	return f
 end
 
-aguja(8, Color3.new(0, 0, 0), 0.45)
+local sombra = aguja(8, Color3.new(0, 0, 0), 0.45)
 local brillo = aguja(11, BLANCO, 0.82)
 local blanca = aguja(5, BLANCO, 0)
-rayo(central, (ANCHO + 20) / 2, 9, 0.45)
+local iconoCentral = rayo(central, (ANCHO + 20) / 2, 9, 0.45)
 
 local function animar(objeto, segundos, meta)
 	TweenService:Create(objeto, TweenInfo.new(segundos, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), meta):Play()
@@ -198,6 +200,7 @@ end
 
 -- El porcentaje se suaviza cuadro a cuadro para que aro y barra se muevan juntos.
 local nivel, meta = 1, 1
+local enRojo = false
 
 local function dibujar()
 	local p = math.clamp(nivel, 0, 1)
@@ -207,7 +210,7 @@ local function dibujar()
 	brillo.Size = UDim2.fromOffset(ANCHO * p, 11)
 	blanca.Visible, brillo.Visible = p > 0.01, p > 0.01
 	for _, pieza in iconoAro do
-		pieza.BackgroundColor3 = if p > 0.01 then BLANCO else Color3.fromRGB(110, 115, 130)
+		pieza.BackgroundColor3 = if enRojo then ROJO elseif p > 0.01 then BLANCO else Color3.fromRGB(110, 115, 130)
 	end
 end
 dibujar()
@@ -229,6 +232,35 @@ local function alCambiarEstamina()
 end
 jugador:GetAttributeChangedSignal("Estamina"):Connect(alCambiarEstamina)
 alCambiarEstamina()
+
+-- Al quedarse sin estamina, la barra y el aro (ya vacíos) parpadean en rojo un instante.
+local destello = 0
+local function alCansarse()
+	if not jugador:GetAttribute("Cansado") then
+		return
+	end
+	destello += 1
+	local mio = destello
+	enRojo = true
+	carril.Color, sombra.BackgroundColor3 = ROJO, ROJO
+	for _, pieza in iconoCentral do
+		pieza.BackgroundColor3 = ROJO
+	end
+	dibujar()
+	task.delay(DESTELLO_ROJO, function()
+		if destello ~= mio then
+			return
+		end
+		enRojo = false
+		animar(carril, 0.3, { Color = GRIS })
+		animar(sombra, 0.3, { BackgroundColor3 = Color3.new(0, 0, 0) })
+		for _, pieza in iconoCentral do
+			animar(pieza, 0.3, { BackgroundColor3 = BLANCO })
+		end
+		dibujar()
+	end)
+end
+jugador:GetAttributeChangedSignal("Cansado"):Connect(alCansarse)
 
 local function alCambiarDinero()
 	dinero.Text = `$ {jugador:GetAttribute("Dinero") or 0}`

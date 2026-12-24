@@ -32,6 +32,11 @@ local CIELO = {
 	momento(24, 1.6, NOCHE_EXT, NOCHE_INT, rgb(70, 84, 120), rgb(30, 40, 70), 0.28, 1, rgb(225, 232, 255), 0.15),
 }
 
+-- Brillo general de la ciudad, por encima de las horas del día: subir o bajar aquí.
+local FACTOR_BRILLO = 0.85
+local AJUSTE_EXPOSICION = -0.15
+local FACTOR_AMBIENTE = 0.92
+
 -- Devuelve el único efecto de esa clase y apaga las copias que traiga el mapa.
 local function efecto(clase, padre)
 	local elegido
@@ -80,10 +85,10 @@ local function pintar(hora)
 	end
 	local gris = rgb(120, 128, 140)
 	Lighting.ClockTime = hora
-	Lighting.Brightness = n("brillo") * (1 - 0.4 * lluvia)
-	Lighting.OutdoorAmbient = a.exterior:Lerp(b.exterior, t)
-	Lighting.Ambient = a.interior:Lerp(b.interior, t)
-	Lighting.ExposureCompensation = n("exposicion")
+	Lighting.Brightness = n("brillo") * FACTOR_BRILLO * (1 - 0.4 * lluvia)
+	Lighting.OutdoorAmbient = rgb(0, 0, 0):Lerp(a.exterior:Lerp(b.exterior, t), FACTOR_AMBIENTE)
+	Lighting.Ambient = rgb(0, 0, 0):Lerp(a.interior:Lerp(b.interior, t), FACTOR_AMBIENTE)
+	Lighting.ExposureCompensation = n("exposicion") + AJUSTE_EXPOSICION
 	atmosfera.Color = a.aire:Lerp(b.aire, t):Lerp(gris, lluvia * 0.6)
 	atmosfera.Decay = a.ocaso:Lerp(b.ocaso, t)
 	atmosfera.Density = n("densidad") + 0.12 * lluvia
@@ -116,7 +121,7 @@ for _, d in workspace:GetDescendants() do
 	if d:IsA("PointLight") then
 		local p = d.Parent
 		if p and p.Name == "Street Lamp" then
-			d.Color, d.Range, d.Brightness, d.Shadows = rgb(255, 205, 140), 34, 1.6, false
+			d.Color, d.Range, d.Brightness, d.Shadows = rgb(255, 205, 140), 44, 1.6, false
 			table.insert(luces, d)
 		elseif p and p:IsA("BasePart") and p.Size.Magnitude < 1 then
 			d.Color, d.Shadows = rgb(255, 214, 160), false
@@ -179,7 +184,7 @@ for _, calle in calles do
 	local punto = calle.Position + Vector3.new(0, s.Y / 2 + 0.05, 0)
 	local lejos = true
 	for _, otro in puestas do
-		if (otro - punto).Magnitude < 90 then
+		if (otro - punto).Magnitude < 117 then
 			lejos = false
 			break
 		end
