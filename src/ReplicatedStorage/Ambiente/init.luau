@@ -9,6 +9,14 @@ Ambiente.SONIDOS = {
 	lluvia = 84595549052289, -- assets/audio/lluvia.mp3 (cuando llueve)
 }
 Ambiente.VOLUMEN = { pajaros = 0.25, grillos = 0.2, viento = 0.1, lluvia = 0.35 }
+-- Pasos propios (assets/audio/). Sube cada MP3 a Roblox y pon su ID; con 0 suena el de Roblox.
+Ambiente.PASOS = {
+	paso_concreto = 114405201481259,
+	paso_pasto = 135897592916132,
+	paso_madera = 138252775818141,
+	salto = 95284970238497,
+	aterrizaje = 74838220852855,
+}
 Ambiente.VIENTO_QUIETO = 0.25 -- parte del volumen de viento cuando no se corre
 
 -- Segundos (mínimo, máximo) que suena y que calla cada uno.

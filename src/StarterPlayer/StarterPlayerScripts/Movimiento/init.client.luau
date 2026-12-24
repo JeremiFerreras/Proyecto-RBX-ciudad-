@@ -6,10 +6,16 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local ContextActionService = game:GetService("ContextActionService")
+local SoundService = game:GetService("SoundService")
+local ContentProvider = game:GetService("ContentProvider")
+local UserInputService = game:GetService("UserInputService")
 
 local Poses = require(ReplicatedStorage:WaitForChild("Poses"))
 local Marcha = require(ReplicatedStorage:WaitForChild("Marcha"))
+local Reglas = require(ReplicatedStorage:WaitForChild("Reglas"))
+local Ambiente = require(ReplicatedStorage:WaitForChild("Ambiente"))
 local remoto = ReplicatedStorage:WaitForChild("EstadoMovimiento")
+local remotoSalto = ReplicatedStorage:WaitForChild("Salto")
 
 local local_ = Players.LocalPlayer
 local estados = setmetatable({}, { __mode = "k" }) -- personaje -> { pose, joints, mezcla }
@@ -45,6 +51,96 @@ ContextActionService:SetTitle("Agacharse", "Agachar")
 local_.CharacterAdded:Connect(function()
 	quiereCorrer, quiereAgacharse = false, false
 end)
+
+-- Sonidos de pasos, salto y aterrizaje -----------------------------------------
+
+local SUELO = {
+	[Enum.Material.Grass] = "pasto",
+	[Enum.Material.LeafyGrass] = "pasto",
+	[Enum.Material.Ground] = "pasto",
+	[Enum.Material.Sand] = "pasto",
+	[Enum.Material.Wood] = "madera",
+	[Enum.Material.WoodPlanks] = "madera",
+}
+-- Mientras no haya un ID propio, se usan los sonidos que trae Roblox.
+local RESPALDO = {
+	paso = { id = "rbxasset://sounds/action_footsteps_plastic.mp3", corte = 0.16 },
+	salto = { id = "rbxasset://sounds/action_jump.mp3" },
+	aterrizaje = { id = "rbxasset://sounds/action_jump_land.mp3" },
+}
+local TONO_SUELO = { concreto = 1, pasto = 0.75, madera = 0.88 }
+local azar = Random.new()
+
+-- Se cargan al entrar para que el primer paso no salga cortado o mudo.
+task.spawn(function()
+	local lista = {}
+	for nombre, id in Ambiente.PASOS do
+		local respaldo = RESPALDO[if string.sub(nombre, 1, 4) == "paso" then "paso" else nombre]
+		local s = Instance.new("Sound")
+		s.SoundId = if id ~= 0 then `rbxassetid://{id}` else respaldo.id
+		table.insert(lista, s)
+	end
+	ContentProvider:PreloadAsync(lista)
+end)
+
+local function sonar(raiz, tipo, material, volumen)
+	local suelo = SUELO[material] or "concreto"
+	local nombre = if tipo == "paso" then "paso_" .. suelo else tipo
+	local propio = Ambiente.PASOS[nombre]
+	local respaldo = RESPALDO[tipo]
+	local s = Instance.new("Sound")
+	s.SoundId = if propio ~= 0 then `rbxassetid://{propio}` else respaldo.id
+	s.Volume = volumen
+	s.PlaybackSpeed = azar:NextNumber(0.92, 1.08) * (if propio == 0 then TONO_SUELO[suelo] else 1)
+	s.RollOffMaxDistance = 60
+	s.Parent = raiz or SoundService
+	s:Play()
+	task.delay(if propio == 0 and respaldo.corte then respaldo.corte else 1.5, function()
+		s:Destroy()
+	end)
+end
+
+-- Calla los pasos y saltos que Roblox pone por defecto para que no suenen doble.
+local function callarRoblox(raiz)
+	for _, nombre in { "Running", "Jumping", "Landing" } do
+		local s = raiz:FindFirstChild(nombre)
+		if s and s:IsA("Sound") and s.SoundId ~= "" then
+			s.SoundId = ""
+		end
+	end
+end
+
+local function efectos(personaje, humanoid, raiz, estado, velocidad)
+	local pose = estado.pose
+	local material = humanoid.FloorMaterial
+	local cerca = not workspace.CurrentCamera
+		or (workspace.CurrentCamera.CFrame.Position - raiz.Position).Magnitude < 80
+	-- El pie toca el suelo cuando la pierna llega al frente: cambia el signo del coseno.
+	local lado = math.cos(pose.fase) >= 0
+	if lado ~= estado.lado then
+		estado.lado = lado
+		if cerca and velocidad > 2 and not pose.enAire and personaje:GetAttribute("Agachado") ~= true then
+			sonar(raiz, "paso", material, if velocidad > 14 then 0.55 else 0.3)
+		end
+	end
+	if pose.enAire then
+		-- Se guarda la caída más rápida para que el golpe suene según la altura.
+		estado.caida = math.max(estado.caida or 0, -raiz.AssemblyLinearVelocity.Y)
+	end
+	if pose.enAire ~= (estado.enAire == true) then
+		estado.enAire = pose.enAire
+		if cerca then
+			if pose.enAire then
+				sonar(raiz, "salto", material, 0.4)
+			else
+				sonar(raiz, "aterrizaje", material, math.clamp((estado.caida or 0) / 100, 0.25, 0.9))
+			end
+		end
+		if not pose.enAire then
+			estado.caida = 0
+		end
+	end
+end
 
 local function buscarArticulaciones(personaje)
 	local joints = {}
@@ -93,6 +189,9 @@ local function animar(personaje, dt)
 		tiempo = os.clock(),
 	}, dt)
 
+	callarRoblox(raiz)
+	efectos(personaje, humanoid, raiz, estado, Vector3.new(v.X, 0, v.Z).Magnitude)
+
 	for nombre, a in pose do
 		local joint = estado.joints[nombre]
 		if joint then
@@ -122,7 +221,30 @@ RunService.PreSimulation:Connect(function(dt)
 	end
 end)
 
--- El FOV y la altura de la cámara solo cambian para quien juega.
+-- Saltar estando agachado solo te pone de pie.
+UserInputService.JumpRequest:Connect(function()
+	if quiereAgacharse then
+		quiereAgacharse = false
+		enviar()
+	end
+end)
+
+-- Salto: cuesta estamina y sin suficiente no se puede saltar.
+local function prepararSalto(personaje)
+	local humanoid = personaje:WaitForChild("Humanoid")
+	humanoid.StateChanged:Connect(function(_, nuevo)
+		if nuevo == Enum.HumanoidStateType.Jumping then
+			remotoSalto:FireServer()
+		end
+	end)
+end
+local_.CharacterAdded:Connect(prepararSalto)
+if local_.Character then
+	task.spawn(prepararSalto, local_.Character)
+end
+
+-- El salto, el FOV y la cámara solo cambian para quien juega.
+local alturaCamara, pasoCamara = 0, 0
 RunService.RenderStepped:Connect(function(dt)
 	local camara = workspace.CurrentCamera
 	local personaje = local_.Character
@@ -131,12 +253,32 @@ RunService.RenderStepped:Connect(function(dt)
 	if not camara or not humanoid or not raiz then
 		return
 	end
+
+	humanoid:SetStateEnabled(
+		Enum.HumanoidStateType.Jumping,
+		(local_:GetAttribute("Estamina") or 100) >= Reglas.SALTO_COSTE
+			and personaje:GetAttribute("Agachado") ~= true
+	)
+
 	local v = raiz.AssemblyLinearVelocity
-	local corriendo = quiereCorrer and Vector3.new(v.X, 0, v.Z).Magnitude > Poses.VELOCIDAD.caminar + 2
+	local velocidad = Vector3.new(v.X, 0, v.Z).Magnitude
+	local corriendo = quiereCorrer and velocidad > Poses.VELOCIDAD.caminar + 2
 	local meta = corriendo and Poses.FOV.correr or Poses.FOV.normal
 	fovActual += (meta - fovActual) * math.min(1, dt * 7)
 	camara.FieldOfView = fovActual
 
-	local altura = personaje:GetAttribute("Agachado") and -1.4 or 0
-	humanoid.CameraOffset = humanoid.CameraOffset:Lerp(Vector3.new(0, altura, 0), math.min(1, dt * 10))
+	-- Balanceo al moverse y hundimiento al aterrizar.
+	local estado = estados[personaje]
+	local fase = estado and estado.pose.fase or 0
+	local impacto = estado and math.clamp(estado.pose.golpe.x, 0, 1) or 0
+	local enSuelo = not (estado and estado.pose.enAire)
+	local metaPaso = if enSuelo then math.clamp(velocidad / Poses.VELOCIDAD.correr, 0, 1) else 0
+	pasoCamara += (metaPaso - pasoCamara) * math.min(1, dt * 8)
+	local agachado = personaje:GetAttribute("Agachado") and -1.4 or 0
+	alturaCamara += (agachado - alturaCamara) * math.min(1, dt * 10)
+	humanoid.CameraOffset = Vector3.new(
+		math.cos(fase) * 0.09 * pasoCamara,
+		alturaCamara - math.abs(math.sin(fase)) * 0.18 * pasoCamara - impacto * 0.9,
+		0
+	)
 end)

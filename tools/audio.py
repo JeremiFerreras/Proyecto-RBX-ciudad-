@@ -101,8 +101,40 @@ def musica(bpm=138):
                 sumar(x, caja * (0.3 + i / 10), ini + 2 * negra + i * negra / 4)
     return x
 
+def impacto(seg, bajo, alto, caida, grave, peso):
+    # Ataque inmediato (2 ms) y cola que se apaga: cuerpo grave más textura de ruido.
+    r = ruido(seg, bajo, alto); t = np.arange(len(r)) / SR
+    ataque = np.minimum(1, t / 0.002); fin = np.minimum(1, (seg - t) / 0.01)
+    cuerpo = np.sin(2 * np.pi * grave * t * (1 - 0.8 * t)) * np.exp(-t * caida * 1.3)
+    return (r * np.exp(-t * caida) + cuerpo * peso) * ataque * fin
+
+def pisada(seg, talon, punta, separacion, volumen_punta=0.55):
+    # Un paso son dos toques: primero el talón y enseguida la punta.
+    x = np.zeros(int(seg * SR))
+    for sonido, inicio, vol in ((talon, 0, 1), (punta, separacion, volumen_punta)):
+        i = int(inicio * SR); n = min(len(sonido), len(x) - i); x[i:i + n] += sonido[:n] * vol
+    return x
+
+def paso_concreto():
+    return pisada(0.2, impacto(0.12, 180, 2500, 55, 95, 0.9), impacto(0.1, 900, 4500, 60, 140, 0.2), 0.055)
+def paso_pasto():
+    return pisada(0.28, impacto(0.18, 900, 6000, 24, 80, 0.35), impacto(0.17, 2000, 8000, 22, 90, 0.1), 0.065, 0.7)
+def paso_madera():
+    return pisada(0.24, impacto(0.16, 120, 1200, 34, 175, 1.5), impacto(0.12, 250, 2000, 45, 240, 0.8), 0.06)
+def salto():
+    # Roce de ropa al impulsarse, con un empujón suave.
+    r = ruido(0.24, 500, 3000); t = np.arange(len(r)) / SR
+    x = r * np.sin(np.pi * np.minimum(1, t / 0.24)) ** 2 * 0.7
+    empujon = impacto(0.09, 150, 1500, 50, 110, 0.8)
+    x[:len(empujon)] += empujon * 0.6
+    return x
+def aterrizaje():
+    return pisada(0.38, impacto(0.3, 80, 1800, 18, 65, 1.8), impacto(0.22, 200, 2600, 24, 85, 0.9), 0.03, 0.8)
+
 OUT.mkdir(parents=True, exist_ok=True)
-for nombre, hacer in [('pajaros', pajaros), ('grillos', grillos), ('viento', viento), ('lluvia', lluvia), ('musica', musica)]:
+for nombre, hacer in [('pajaros', pajaros), ('grillos', grillos), ('viento', viento), ('lluvia', lluvia), ('musica', musica),
+                      ('paso_concreto', paso_concreto), ('paso_pasto', paso_pasto), ('paso_madera', paso_madera),
+                      ('salto', salto), ('aterrizaje', aterrizaje)]:
     x = hacer(); x = x / np.abs(x).max() * (0.35 if nombre == 'viento' else 0.8)
     subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-f', 'f32le', '-ar', str(SR), '-ac', '1', '-i', '-',
                     '-b:a', '128k', str(OUT / f'{nombre}.mp3')], input=x.astype(np.float32).tobytes(), check=True)
