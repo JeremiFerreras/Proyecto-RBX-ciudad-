@@ -45,8 +45,8 @@ python3 sim/render3d.py calle      # solo una
 ```
 
 Necesita Python 3, Rust y una GPU con Vulkan, Direct3D 12 o Metal (en Linux sin GPU sirve
-`mesa-vulkan-drivers`). En GitHub lo hace solo el workflow **Render 3D**, que deja las imágenes como
-artefacto descargable.
+`mesa-vulkan-drivers`). En GitHub lo hace solo el job **render-3d** del workflow **Simulate game**, que deja las
+imágenes como artefacto descargable.
 
 Dibuja el lugar guardado: no ejecuta los scripts, así que no salen personajes ni interfaz, y la hora
 del día es la del mapa. El terreno (Terrain) guardado en el archivo no se dibuja.
