@@ -94,6 +94,7 @@ local function prepararPuerta(puerta)
 	aviso.ActionText = "Abrir"
 	aviso.MaxActivationDistance = 10
 	aviso.RequiresLineOfSight = false
+	aviso.Style = Enum.ProximityPromptStyle.Custom -- lo dibuja el cliente (Interaccion)
 	aviso.Parent = tirador
 
 	local abierta, objetivo, moviendo, turno = 0, 0, false, 0

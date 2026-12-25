@@ -1,12 +1,14 @@
-name: Simulate game (physics, logic, visuals)
+name: Simulate game (physics, logic, visuals, 3D)
 
 on:
   push:
-    branches: [main, ambiente-urbano]
+    branches: [main, ambiente-urbano, rendimiento-y-qol]
     paths:
       - "src/**"
       - "sim/**"
       - "tools/place.py"
+      - "tools/rbxl-build/**"
+      - "assets/mapa.rbxl"
       - "tests/luau/**"
       - ".github/workflows/simulate.yml"
   workflow_dispatch:
@@ -22,6 +24,9 @@ concurrency:
 
 permissions:
   contents: read
+
+env:
+  R_OBJECT_REV: 91d05d7b480ce58b10ba03ec75a18c53a8f36b30
 
 jobs:
   simulate:
@@ -121,4 +126,42 @@ jobs:
             build/sim/report/
             build/sim/*.log
           if-no-files-found: warn
+          retention-days: 30
+
+  # Imágenes 3D del mapa; va aparte para no frenar las pruebas.
+  render-3d:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out project
+        uses: actions/checkout@v4
+
+      - name: Software GPU
+        run: sudo apt-get update -q && sudo apt-get install -y -q mesa-vulkan-drivers
+
+      # Compilar r-object tarda unos minutos; después sale de la caché.
+      - name: Cache r-object
+        id: cache
+        uses: actions/cache@v4
+        with:
+          path: ~/r-object
+          key: r-object-${{ runner.os }}-${{ env.R_OBJECT_REV }}
+
+      - name: Build r-object
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: >
+          cargo install --locked --git https://github.com/Anime-Vanguards/r-object
+          --rev "$R_OBJECT_REV" --root ~/r-object --bin r-object r-object
+
+      - name: Render
+        run: R_OBJECT="$HOME/r-object/bin/r-object" python3 sim/render3d.py
+
+      - name: Upload images
+        uses: actions/upload-artifact@v4
+        with:
+          name: render-3d
+          path: |
+            build/render3d/*.png
+            build/render3d.log
+          if-no-files-found: error
           retention-days: 30

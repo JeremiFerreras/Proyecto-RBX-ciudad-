@@ -171,6 +171,10 @@ local function alEntrar(jugador)
 		jugador.RespawnLocation = spawnDelMapa
 	end
 	estados[jugador] = estado
+	-- El Shift Lock de Roblox usa la misma tecla que correr; el juego trae su propia cámara.
+	pcall(function() -- el simulador de pruebas no tiene esta propiedad
+		jugador.DevEnableMouseLock = false
+	end)
 	jugador:SetAttribute("Estamina", ESTAMINA_MAXIMA)
 	jugador:SetAttribute("Dinero", DINERO_INICIAL)
 
@@ -298,7 +302,8 @@ RunService.Heartbeat:Connect(function(dt)
 				estado.agotado = true
 				estado.cansado = SEGUNDOS_CANSADO
 			end
-		elseif estado.pausa == 0 then
+		elseif estado.pausa == 0 and not (estado.agachado and moviendose) then
+			-- Agachado y en movimiento no se gasta ni se recupera.
 			local segundos = if moviendose then SEGUNDOS_LLENAR_CAMINANDO else SEGUNDOS_LLENAR_QUIETO
 			estado.estamina = math.min(ESTAMINA_MAXIMA, estado.estamina + ESTAMINA_MAXIMA / segundos * dt)
 			if estado.estamina >= MINIMO_TRAS_AGOTARSE and estado.cansado == 0 then

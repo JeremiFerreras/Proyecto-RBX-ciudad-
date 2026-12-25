@@ -21,10 +21,12 @@
     }
   ],
   "children": [
-    "ReplicatedFirst/Cliente"
+    "ReplicatedFirst/Cliente",
+    "ReplicatedFirst/Carga"
   ],
   "layout": [
     false,
+    true,
     true
   ]
 }
