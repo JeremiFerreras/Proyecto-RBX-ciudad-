@@ -13,6 +13,7 @@ local UserInputService = game:GetService("UserInputService")
 local Poses = require(ReplicatedStorage:WaitForChild("Poses"))
 local Reglas = require(ReplicatedStorage:WaitForChild("Reglas"))
 local Ambiente = require(ReplicatedStorage:WaitForChild("Ambiente"))
+local Ajustes = require(ReplicatedStorage:WaitForChild("Ajustes"))
 local remoto = ReplicatedStorage:WaitForChild("EstadoMovimiento")
 local remotoSalto = ReplicatedStorage:WaitForChild("Salto")
 
@@ -26,8 +27,19 @@ local function enviar()
 	remoto:FireServer(quiereCorrer, quiereAgacharse)
 end
 
+local function ajuste(clave)
+	return Ajustes.leer(local_, clave)
+end
+
 ContextActionService:BindAction("Correr", function(_, estado)
-	quiereCorrer = estado == Enum.UserInputState.Begin
+	if ajuste("correrAlternar") then
+		if estado ~= Enum.UserInputState.Begin then
+			return Enum.ContextActionResult.Pass
+		end
+		quiereCorrer = not quiereCorrer
+	else
+		quiereCorrer = estado == Enum.UserInputState.Begin
+	end
 	if quiereCorrer then
 		quiereAgacharse = false
 	end
@@ -36,7 +48,10 @@ ContextActionService:BindAction("Correr", function(_, estado)
 end, true, Enum.KeyCode.LeftShift, Enum.KeyCode.ButtonL3)
 
 ContextActionService:BindAction("Agacharse", function(_, estado)
-	if estado == Enum.UserInputState.Begin then
+	if ajuste("agacharMantener") then
+		quiereAgacharse = estado == Enum.UserInputState.Begin
+		enviar()
+	elseif estado == Enum.UserInputState.Begin then
 		quiereAgacharse = not quiereAgacharse
 		enviar()
 	end
@@ -89,7 +104,7 @@ local function sonar(raiz, tipo, material, volumen)
 	local respaldo = RESPALDO[tipo]
 	local s = Instance.new("Sound")
 	s.SoundId = if propio ~= 0 then `rbxassetid://{propio}` else respaldo.id
-	s.Volume = volumen
+	s.Volume = volumen * ajuste("volPasos") / 10
 	s.PlaybackSpeed = azar:NextNumber(0.92, 1.08) * (if propio == 0 then TONO_SUELO[suelo] else 1)
 	s.RollOffMaxDistance = 60
 	s.Parent = raiz or SoundService
@@ -222,8 +237,15 @@ end)
 -- Salto: cuesta estamina y sin suficiente no se puede saltar.
 local function prepararSalto(personaje)
 	local humanoid = personaje:WaitForChild("Humanoid")
-	humanoid.StateChanged:Connect(function(_, nuevo)
-		if nuevo == Enum.HumanoidStateType.Jumping then
+	humanoid.Seated:Connect(function(sentado)
+		if sentado then
+			quiereCorrer, quiereAgacharse = false, false
+			enviar()
+		end
+	end)
+	humanoid.StateChanged:Connect(function(anterior, nuevo)
+		-- Levantarse de un asiento no cuesta estamina.
+		if nuevo == Enum.HumanoidStateType.Jumping and anterior ~= Enum.HumanoidStateType.Seated then
 			remotoSalto:FireServer()
 		end
 	end)
@@ -262,9 +284,35 @@ borde.Parent = punto
 punto.Parent = mira
 mira.Parent = local_:WaitForChild("PlayerGui")
 
+-- Con un menú abierto el ratón queda libre.
+local function hayMenu()
+	return local_:GetAttribute("MenuAbierto") == true or local_:GetAttribute("EnMenu") == true
+end
+local function verMira()
+	mira.Enabled = alHombro and ajuste("mira") and not hayMenu()
+end
+for _, nombre in { "Aj_mira", "MenuAbierto", "EnMenu" } do
+	local_:GetAttributeChangedSignal(nombre):Connect(function()
+		verMira()
+		if hayMenu() then
+			UserInputService.MouseBehavior = Enum.MouseBehavior.Default
+			UserInputService.MouseIconEnabled = true
+		end
+	end)
+end
+
+local function aplicarAjustes()
+	UserInputService.MouseDeltaSensitivity = ajuste("sensibilidad") / 5
+	lado = if ajuste("hombroIzquierdo") then -1 else 1
+end
+for _, nombre in { "Aj_sensibilidad", "Aj_hombroIzquierdo" } do
+	local_:GetAttributeChangedSignal(nombre):Connect(aplicarAjustes)
+end
+aplicarAjustes()
+
 local function ponerCamara(activa)
 	alHombro = activa
-	mira.Enabled = activa
+	verMira()
 	if activa then
 		zoomAntes = zoomAntes or { local_.CameraMinZoomDistance, local_.CameraMaxZoomDistance }
 		local_.CameraMaxZoomDistance = 9
@@ -304,7 +352,7 @@ end, false, Enum.KeyCode.V, Enum.KeyCode.DPadDown)
 
 -- Va después de la cámara de Roblox: fija el ratón y gira el cuerpo hacia donde miras.
 RunService:BindToRenderStep("GiroAlHombro", Enum.RenderPriority.Camera.Value + 1, function(dt)
-	if not alHombro then
+	if not alHombro or hayMenu() then
 		return
 	end
 	local camara = workspace.CurrentCamera
@@ -346,14 +394,17 @@ RunService.RenderStepped:Connect(function(dt)
 	humanoid.WalkSpeed = Reglas.acercar(humanoid.WalkSpeed, metaVelocidad, dt)
 	humanoid:SetStateEnabled(
 		Enum.HumanoidStateType.Jumping,
-		(local_:GetAttribute("Estamina") or 100) >= Reglas.SALTO_COSTE
-			and personaje:GetAttribute("Agachado") ~= true
+		humanoid.Sit
+			or (
+				(local_:GetAttribute("Estamina") or 100) >= Reglas.SALTO_COSTE
+				and personaje:GetAttribute("Agachado") ~= true
+			)
 	)
 
 	local v = raiz.AssemblyLinearVelocity
 	local velocidad = Vector3.new(v.X, 0, v.Z).Magnitude
 	local corriendo = quiereCorrer and velocidad > Poses.VELOCIDAD.caminar + 2
-	local meta = corriendo and Poses.FOV.correr or Poses.FOV.normal
+	local meta = corriendo and ajuste("fovDinamico") and Poses.FOV.correr or Poses.FOV.normal
 	fovActual += (meta - fovActual) * math.min(1, dt * 7)
 	camara.FieldOfView = fovActual
 
@@ -362,7 +413,7 @@ RunService.RenderStepped:Connect(function(dt)
 	local fase = estado and estado.pose.fase or 0
 	local impacto = estado and math.clamp(estado.pose.golpe.x, 0, 1) or 0
 	local enSuelo = not (estado and estado.pose.enAire)
-	local metaPaso = if enSuelo then math.clamp(velocidad / Poses.VELOCIDAD.correr, 0, 1) else 0
+	local metaPaso = if enSuelo and ajuste("balanceo") then math.clamp(velocidad / Poses.VELOCIDAD.correr, 0, 1) else 0
 	pasoCamara += (metaPaso - pasoCamara) * math.min(1, dt * 8)
 	local agachado = personaje:GetAttribute("Agachado") and -1.4 or 0
 	alturaCamara += (agachado - alturaCamara) * math.min(1, dt * 10)

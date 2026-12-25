@@ -5,6 +5,7 @@ local RunService = game:GetService("RunService")
 local SoundService = game:GetService("SoundService")
 
 local Ambiente = require(ReplicatedStorage:WaitForChild("Ambiente"))
+local Ajustes = require(ReplicatedStorage:WaitForChild("Ajustes"))
 local azar = Random.new()
 
 local carpeta = Instance.new("Folder")
@@ -164,7 +165,8 @@ local function mezclarSonido(dt, noche, lluvia, techo, rapidez)
 		lluvia = if lluvia then (if techo then 0.4 else 1) else 0,
 	}
 	for nombre, s in sonidos do
-		local meta = metas[nombre] * Ambiente.VOLUMEN[nombre]
+		local volumen = Ajustes.leer(game:GetService("Players").LocalPlayer, "volAmbiente") / 10
+		local meta = metas[nombre] * Ambiente.VOLUMEN[nombre] * volumen
 		s.Volume += (meta - s.Volume) * math.min(1, dt * 0.7)
 	end
 end

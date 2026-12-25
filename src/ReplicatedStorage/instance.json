@@ -23,10 +23,12 @@
   "children": [
     "ReplicatedStorage/Poses",
     "ReplicatedStorage/Ambiente",
-    "ReplicatedStorage/Reglas"
+    "ReplicatedStorage/Reglas",
+    "ReplicatedStorage/Ajustes"
   ],
   "layout": [
     false,
+    true,
     true,
     true,
     true

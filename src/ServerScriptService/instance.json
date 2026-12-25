@@ -22,10 +22,14 @@
   ],
   "children": [
     "ServerScriptService/Servidor",
-    "ServerScriptService/Ambiente"
+    "ServerScriptService/Ambiente",
+    "ServerScriptService/Guardado",
+    "ServerScriptService/Interaccion"
   ],
   "layout": [
     false,
+    true,
+    true,
     true,
     true
   ]

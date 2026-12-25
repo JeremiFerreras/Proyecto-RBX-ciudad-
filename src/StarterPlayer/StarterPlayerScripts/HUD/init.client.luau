@@ -9,6 +9,7 @@ local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 
 local Reglas = require(ReplicatedStorage:WaitForChild("Reglas"))
+local Ajustes = require(ReplicatedStorage:WaitForChild("Ajustes"))
 
 local jugador = Players.LocalPlayer
 
@@ -318,7 +319,9 @@ local azar = Random.new()
 local function recibirDano(cantidad, maxima)
 	local fuerza = math.clamp(cantidad / maxima * 3, 0.25, 1)
 	destello = math.max(destello, fuerza)
-	sacudida = math.max(sacudida, fuerza)
+	if Ajustes.leer(jugador, "sacudida") then
+		sacudida = math.max(sacudida, fuerza)
+	end
 end
 
 RunService.RenderStepped:Connect(function(dt)
@@ -353,6 +356,17 @@ RunService:BindToRenderStep("SacudidaDano", Enum.RenderPriority.Camera.Value + 2
 		)
 	end
 end)
+
+-- Lo que se ve según la Configuración.
+local function aplicarAjustes()
+	pantalla.Enabled = not jugador:GetAttribute("EnMenu")
+	panel.Visible = Ajustes.leer(jugador, "hud")
+	central.Visible = Ajustes.leer(jugador, "barraCentral")
+end
+for _, nombre in { "EnMenu", "Aj_hud", "Aj_barraCentral" } do
+	jugador:GetAttributeChangedSignal(nombre):Connect(aplicarAjustes)
+end
+aplicarAjustes()
 
 local function seguirVida(personaje)
 	local humanoid = personaje:WaitForChild("Humanoid")
