@@ -21,6 +21,11 @@ muebles y letreros están en el mapa, en `Workspace.Interiores`; `src/ServerScri
 las puertas (tecla E) y escribe los letreros. Para añadir una puerta basta copiar un modelo `Puerta`
 (`Tirador`, y hojas `HojaA…`/`HojaB…` con su `Bisagra`).
 
+## Puntos de aparición
+
+Diez, repartidos por la ciudad, en `Workspace.Apariciones` del mapa. Roblox elige entre ellos; para
+mover o añadir uno basta editarlo en Studio.
+
 ## Generar el lugar
 
 GitHub lo hace solo al subir cambios: el workflow **Build Roblox Studio place** deja `place.rbxl` como
