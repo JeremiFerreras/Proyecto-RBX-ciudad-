@@ -124,10 +124,7 @@ end
 -- Retrato circular
 redondear(caja(panel, 0, 24, 116, 116, NEGRO, { BackgroundTransparency = 0.55 }))
 local retrato = redondear(caja(panel, 0, 18, 116, 116, BLANCO))
-crear("UIGradient", {
-	Rotation = 90,
-	Color = ColorSequence.new(Color3.fromRGB(43, 51, 80), Color3.fromRGB(18, 20, 31)),
-}, retrato)
+retrato.BackgroundColor3 = Color3.fromRGB(28, 29, 32)
 crear("UIStroke", { Thickness = 3, Color = BLANCO, Transparency = 0.4 }, retrato)
 local foto = redondear(crear("ImageLabel", {
 	Size = UDim2.fromScale(1, 1),
@@ -150,29 +147,26 @@ rotulo(132, 12, 300, 20, jugador.DisplayName, 16, BLANCO)
 
 -- Vida
 local ponerVida = rotulo(132, 34, 110, 42, "150", 40, BLANCO)
-local ponerMaxima, etiquetaMaxima, sombraMaxima = rotulo(220, 48, 90, 22, "/ 150", 15, Color3.fromRGB(215, 218, 230))
+local ponerMaxima, etiquetaMaxima, sombraMaxima = rotulo(220, 48, 90, 22, "/ 150", 15, Color3.fromRGB(190, 190, 188))
 
 local ANCHO_VIDA, ANCHO_AGUANTE = 312, 264
 local function riel(y, ancho, alto)
 	return redondear(caja(panel, 132, y, ancho, alto, NEGRO, { BackgroundTransparency = 0.45 }))
 end
-local function relleno(padre, desde, hasta)
-	local f = redondear(caja(padre, 0, 0, 0, 0, BLANCO, { Size = UDim2.fromScale(1, 1) }))
-	crear("UIGradient", { Color = ColorSequence.new(desde, hasta) }, f)
-	return f
+local function relleno(padre, color)
+	return redondear(caja(padre, 0, 0, 0, 0, color, { Size = UDim2.fromScale(1, 1) }))
 end
 
 local rielVida = riel(84, ANCHO_VIDA, 15)
-local barraVida = relleno(rielVida, Color3.fromRGB(216, 31, 69), Color3.fromRGB(255, 107, 107))
-crear("UIStroke", { Thickness = 2, Color = Color3.fromRGB(255, 70, 90), Transparency = 0.7 }, barraVida)
+local barraVida = relleno(rielVida, Color3.fromRGB(168, 36, 44))
 
 -- Estamina, pegada bajo la vida
 local rielAguante = riel(105, ANCHO_AGUANTE, 10)
-local barraAguante = relleno(rielAguante, Color3.fromRGB(31, 134, 255), Color3.fromRGB(100, 205, 255))
+local barraAguante = relleno(rielAguante, Color3.fromRGB(214, 206, 188))
 
 -- Dinero, con lo que se acaba de ganar
 local ponerDinero = rotulo(132, 123, 220, 30, "$ 0", 24, BLANCO)
-local ganancia = texto(panel, 232, 116, 120, 20, "", 17, Color3.fromRGB(109, 255, 160))
+local ganancia = texto(panel, 232, 116, 120, 20, "", 17, Color3.fromRGB(143, 201, 154))
 ganancia.Font = Enum.Font.GothamBlack
 ganancia.TextStrokeTransparency = 0.5
 ganancia.Visible = false
