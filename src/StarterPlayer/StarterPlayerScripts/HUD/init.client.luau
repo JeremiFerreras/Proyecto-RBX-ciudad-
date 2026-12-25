@@ -158,11 +158,11 @@ local function relleno(padre, color)
 end
 
 local rielVida = riel(84, ANCHO_VIDA, 15)
-local barraVida = relleno(rielVida, Color3.fromRGB(168, 36, 44))
+local barraVida = relleno(rielVida, Color3.fromRGB(204, 70, 60))
 
 -- Estamina, pegada bajo la vida
 local rielAguante = riel(105, ANCHO_AGUANTE, 10)
-local barraAguante = relleno(rielAguante, Color3.fromRGB(214, 206, 188))
+local barraAguante = relleno(rielAguante, Color3.fromRGB(136, 170, 198))
 
 -- Dinero, con lo que se acaba de ganar
 local ponerDinero = rotulo(132, 123, 220, 30, "$ 0", 24, BLANCO)
