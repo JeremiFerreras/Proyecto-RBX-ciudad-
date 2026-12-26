@@ -51,6 +51,7 @@ end
 
 local t, a = mirar({ suelo, caja(0, 6, 0, 8.5) })
 assert(t == "auto" and math.abs(a.alto - 8.5) < 0.05, "muro bajo: sube solo")
+assert(mirar({ suelo, caja(0, 6, 0, 10.8) }) == "auto", "hasta 11 sube solo")
 t, a = mirar({ suelo, caja(0, 6, 0, 12.5) })
 assert(t == "pelea" and a.cabe, "muro grande: pelea")
 assert(not mirar({ suelo, caja(0, 6, 0, 16) }), "muro liso muy alto: no")

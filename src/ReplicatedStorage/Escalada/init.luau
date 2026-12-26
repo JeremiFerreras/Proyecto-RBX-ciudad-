@@ -6,8 +6,8 @@ local V = if Vector3 then Vector3.new else (vector :: any).create
 
 -- Alturas en studs, medidas desde el suelo donde está el personaje.
 Escalada.MINIMO = 4 -- más bajo se sube saltando
-Escalada.AUTO = 9 -- hasta aquí sube solo
-Escalada.PELEA = 13 -- hasta aquí se cuelga y pelea la subida; más alto y liso, no se puede
+Escalada.AUTO = 11 -- hasta aquí sube solo
+Escalada.PELEA = 15 -- hasta aquí se cuelga y pelea la subida; más alto y liso, no se puede
 Escalada.SIGUIENTE = 6 -- salto máximo de un saliente al siguiente
 
 Escalada.PASO_PARED = 0.125 -- avance por pulsación al subir arriba (8 pulsaciones)
