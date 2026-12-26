@@ -32,7 +32,8 @@ def ajustes():
     for modelo, cuerpo in re.findall(r'\["([^"]+)"\] = \{(.*?)\n\t\},', texto, re.S):
         focos[modelo] = {c: [float(v) for v in xyz.split(",")]
                          for c, xyz in re.findall(r"(\w+) = \{([^}]*)\}", cuerpo)}
-    return focos, numero("DIAMETRO"), numero("FONDO")
+    diametros = {m: float(v) for m, v in re.findall(r'\["([^"]+)"\] = ([\d.]+),', texto)}
+    return focos, diametros, numero("FONDO")
 
 
 def semaforos(modelos):
@@ -67,7 +68,7 @@ def foco(workspace, i, color, centro, r, diametro, fondo):
     for eje, v in zip("XYZ", (fondo, diametro, diametro)):
         ET.SubElement(size, eje).text = str(v)
     cf = poner(p, "CoordinateFrame", "CFrame")
-    # Igual que en el juego: girado 90° en Y para que el cilindro mire adelante y atrás.
+    # Igual que en el juego: girado 90° en Y para que el cilindro mire hacia delante.
     giro = [-r["R02"], r["R01"], r["R00"], -r["R12"], r["R11"], r["R10"], -r["R22"], r["R21"], r["R20"]]
     for k, v in zip("XYZ", centro):
         ET.SubElement(cf, k).text = str(v)
@@ -80,7 +81,7 @@ def main():
     BUILD.mkdir(exist_ok=True)
     src, lugar = BUILD / "src.rbxlx", BUILD / "semaforos.rbxl"
     correr([sys.executable, "tools/place.py", "build", src])
-    focos, diametro, fondo = ajustes()
+    focos, diametros, fondo = ajustes()
     arbol = ET.parse(src)
     workspace = next(i for i in arbol.getroot().findall("Item") if i.get("class") == "Workspace")
     n = 0
@@ -89,7 +90,7 @@ def main():
             centro = [cf[eje] + cf[f"R{f}0"] * x + cf[f"R{f}1"] * y + cf[f"R{f}2"] * z
                       for f, eje in enumerate("XYZ")]
             n += 1
-            foco(workspace, n, color, centro, cf, diametro, fondo)
+            foco(workspace, n, color, centro, cf, diametros[nombre], fondo)
     arbol.write(src, encoding="utf-8", xml_declaration=True)
     print("luces añadidas:", n)
     correr(["cargo", "run", "-q", "--release", "--locked", "--manifest-path", "tools/rbxl-build/Cargo.toml",

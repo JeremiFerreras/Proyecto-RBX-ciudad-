@@ -37,12 +37,13 @@ local function preparar(semaforo)
 	end
 
 	local luces = {}
+	local diametro = Semaforos.DIAMETROS[semaforo.Name]
 	for color, p in focos do
 		local foco = Instance.new("Part")
 		foco.Name = color
 		foco.Shape = Enum.PartType.Cylinder
-		foco.Size = Vector3.new(Semaforos.FONDO, Semaforos.DIAMETRO, Semaforos.DIAMETRO)
-		-- El eje del cilindro es X; se gira para que mire hacia delante y atrás.
+		foco.Size = Vector3.new(Semaforos.FONDO, diametro, diametro)
+		-- El eje del cilindro es X; se gira para que mire hacia delante.
 		foco.CFrame = semaforo.CFrame * CFrame.new(p[1], p[2], p[3]) * CFrame.Angles(0, math.rad(90), 0)
 		foco.Anchored = true
 		foco.CanCollide, foco.CanTouch, foco.CanQuery, foco.CastShadow = false, false, false, false

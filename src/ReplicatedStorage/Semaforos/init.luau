@@ -11,22 +11,25 @@ Semaforos.FASES = {
 	{ 1, "Rojo", "Rojo" },
 }
 
--- Dónde van las luces respecto al centro de cada modelo (ejes del propio semáforo, en studs).
--- Si no coinciden con las cajas del semáforo, se ajusta aquí.
+-- Dónde va cada luz respecto al centro del modelo (ejes del propio semáforo, en studs).
+-- Medido sobre capturas del juego. El tercer número es lo que sale hacia delante (hacia los lentes).
 Semaforos.FOCOS = {
 	["GTA V Traffic Signal"] = {
-		Rojo = { -8.5, 13.5, 0 },
-		Amarillo = { -8.5, 12, 0 },
-		Verde = { -8.5, 10.5, 0 },
+		Rojo = { -8.7, 5.3, 1 },
+		Amarillo = { -8.7, 3.65, 1 },
+		Verde = { -8.7, 2, 1 },
 	},
 	["GTA V Short Traffic Signal"] = {
-		Rojo = { 0, 7.3, 0 },
-		Amarillo = { 0, 5.8, 0 },
-		Verde = { 0, 4.3, 0 },
+		Rojo = { 0, 7.4, 1.2 },
+		Amarillo = { 0, 5.8, 1.2 },
+		Verde = { 0, 4.1, 1.2 },
 	},
 }
-Semaforos.DIAMETRO = 1.1
-Semaforos.FONDO = 3.7 -- largo de cada luz, para que asome por las dos caras
+Semaforos.DIAMETROS = {
+	["GTA V Traffic Signal"] = 1.15,
+	["GTA V Short Traffic Signal"] = 0.95,
+}
+Semaforos.FONDO = 0.4 -- grosor de cada luz: solo asoma por la cara de los lentes
 
 -- Luz del eje X y del eje Z a los t segundos de haber empezado.
 function Semaforos.luces(t)
