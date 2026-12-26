@@ -18,7 +18,6 @@ end
 local VIDA_MAXIMA = 150
 local DINERO_INICIAL = 0
 local ESTAMINA_MAXIMA = 100
-local SEGUNDOS_VACIAR = 8 -- corriendo
 local SEGUNDOS_LLENAR_CAMINANDO = 6
 local SEGUNDOS_LLENAR_QUIETO = 3
 local MINIMO_TRAS_AGOTARSE = 20
@@ -32,13 +31,19 @@ local salto = Instance.new("RemoteEvent")
 salto.Name = "Salto"
 salto.Parent = ReplicatedStorage
 
-local estados = {} -- jugador -> { correr, agachado, estamina, agotado, cansado }
+local escalada = Instance.new("RemoteEvent")
+escalada.Name = "Trepar"
+escalada.Parent = ReplicatedStorage
+
+local ESCALADA_MAXIMA = 20 -- segundos; nadie se queda colgado para siempre
+
+local estados = {} -- jugador -> { correr, agachado, estamina, agotado, cansado, escalando }
 
 local function alEntrar(jugador)
 	if estados[jugador] then
 		return
 	end
-	local estado = { correr = false, agachado = false, estamina = ESTAMINA_MAXIMA, agotado = false, pausa = 0, caida = 0, ultimoSalto = 0, cansado = 0 }
+	local estado = { correr = false, agachado = false, estamina = ESTAMINA_MAXIMA, agotado = false, pausa = 0, caida = 0, ultimoSalto = 0, cansado = 0, seguidos = 0, descanso = 0, ultimoPulso = 0 }
 	estados[jugador] = estado
 	-- El Shift Lock de Roblox usa la misma tecla que correr; el juego trae su propia cámara.
 	pcall(function() -- el simulador de pruebas no tiene esta propiedad
@@ -51,6 +56,8 @@ local function alEntrar(jugador)
 		estado.correr, estado.agachado, estado.agotado = false, false, false
 		estado.estamina, estado.cansado = ESTAMINA_MAXIMA, 0
 		estado.pausa, estado.caida, estado.pose, estado.joints = 0, 0, nil, nil
+		estado.escalando, estado.seguidos, estado.descanso = nil, 0, 0
+		jugador:SetAttribute("CosteSalto", Reglas.costeSalto(1))
 		jugador:SetAttribute("Cansado", false)
 		personaje:SetAttribute("Agachado", false)
 		local humanoid = personaje:WaitForChild("Humanoid")
@@ -73,18 +80,62 @@ remoto.OnServerEvent:Connect(function(jugador, correr, agachado)
 	estado.correr, estado.agachado = correr, agachado
 end)
 
+local function gastar(estado, cantidad)
+	estado.estamina = math.max(0, estado.estamina - cantidad)
+	estado.descanso = 0
+	if estado.estamina == 0 then
+		estado.agotado = true
+		estado.cansado = SEGUNDOS_CANSADO
+	end
+end
+
 -- Cada salto gasta estamina. El cliente avisa; aquí se cobra.
 salto.OnServerEvent:Connect(function(jugador)
 	local estado = estados[jugador]
 	if not estado or os.clock() - estado.ultimoSalto < 0.4 then
 		return
 	end
+	local seguido = os.clock() - estado.ultimoSalto < Reglas.SALTO_VENTANA
+	estado.seguidos = if seguido then estado.seguidos + 1 else 1
 	estado.ultimoSalto = os.clock()
-	estado.estamina = math.max(0, estado.estamina - Reglas.SALTO_COSTE)
+	gastar(estado, Reglas.costeSalto(estado.seguidos))
 	estado.pausa = Reglas.SALTO_PAUSA
-	if estado.estamina == 0 then
-		estado.agotado = true
-		estado.cansado = SEGUNDOS_CANSADO
+end)
+
+local function soltar(jugador, estado)
+	estado.escalando = nil
+	estado.caida = 0
+	if jugador.Character then
+		jugador.Character:SetAttribute("Borde", nil)
+	end
+end
+
+-- El cuerpo lo mueve el cliente; aquí se cobra la estamina y se avisa a los demás.
+--   "agarrar", altura del borde, sube solo · "borde", altura · "pulso" · "soltar"
+escalada.OnServerEvent:Connect(function(jugador, accion, alto, auto)
+	local estado = estados[jugador]
+	local personaje = jugador.Character
+	local raiz = personaje and personaje:FindFirstChild("HumanoidRootPart")
+	if not estado or not raiz then
+		return
+	end
+	local alturaValida = type(alto) == "number" and math.abs(alto - raiz.Position.Y) < 14
+	if accion == "agarrar" and alturaValida and not estado.escalando then
+		local coste = if auto == true then Reglas.ESCALAR_AUTO else Reglas.ESCALAR_AGARRE
+		if estado.agotado or estado.estamina < coste then
+			return
+		end
+		estado.escalando = { desde = os.clock(), auto = auto == true }
+		estado.caida = 0 -- agarrarse corta la caída
+		gastar(estado, coste)
+		personaje:SetAttribute("Borde", alto)
+	elseif accion == "borde" and alturaValida and estado.escalando then
+		personaje:SetAttribute("Borde", alto)
+	elseif accion == "pulso" and estado.escalando and os.clock() - estado.ultimoPulso >= 0.08 then
+		estado.ultimoPulso = os.clock()
+		gastar(estado, Reglas.ESCALAR_PULSO)
+	elseif accion == "soltar" and estado.escalando then
+		soltar(jugador, estado)
 	end
 end)
 
@@ -159,27 +210,48 @@ RunService.Heartbeat:Connect(function(dt)
 
 		local v = raiz.AssemblyLinearVelocity
 		local moviendose = Vector3.new(v.X, 0, v.Z).Magnitude > 1
-		local corriendo = estado.correr and not estado.agachado and not estado.agotado and moviendose
+		local colgado = estado.escalando
+		local corriendo = estado.correr and not estado.agachado and not estado.agotado and moviendose and not colgado
 
 		estado.cansado = math.max(0, estado.cansado - dt)
-		danoPorCaida(estado, humanoid, v.Y)
+		if colgado then
+			estado.caida = 0
+		else
+			danoPorCaida(estado, humanoid, v.Y)
+		end
 		estado.pausa = math.max(0, estado.pausa - dt)
 
-		if corriendo then
-			estado.estamina = math.max(0, estado.estamina - ESTAMINA_MAXIMA / SEGUNDOS_VACIAR * dt)
-			if estado.estamina == 0 then
-				estado.agotado = true
-				estado.cansado = SEGUNDOS_CANSADO
+		if estado.seguidos > 0 and os.clock() - estado.ultimoSalto >= Reglas.SALTO_VENTANA then
+			estado.seguidos = 0
+		end
+		if colgado then
+			estado.pausa = math.max(estado.pausa, Reglas.SALTO_PAUSA)
+			if not colgado.auto then
+				gastar(estado, Reglas.ESCALAR_COLGADO * dt)
 			end
+			-- Sin fuerzas te sueltas.
+			if (estado.estamina == 0 and not colgado.auto) or humanoid.Health <= 0
+				or os.clock() - colgado.desde > ESCALADA_MAXIMA
+			then
+				soltar(jugador, estado)
+			end
+		elseif corriendo then
+			gastar(estado, ESTAMINA_MAXIMA / Reglas.SEGUNDOS_VACIAR * dt)
 		elseif estado.pausa == 0 and not (estado.agachado and moviendose) then
 			-- Agachado y en movimiento no se gasta ni se recupera.
 			local segundos = if moviendose then SEGUNDOS_LLENAR_CAMINANDO else SEGUNDOS_LLENAR_QUIETO
-			estado.estamina = math.min(ESTAMINA_MAXIMA, estado.estamina + ESTAMINA_MAXIMA / segundos * dt)
+			local ritmo = Reglas.ritmoRecuperar(estado.descanso)
+			estado.descanso += dt
+			estado.estamina = math.min(ESTAMINA_MAXIMA, estado.estamina + ESTAMINA_MAXIMA / segundos * ritmo * dt)
 			if estado.estamina >= MINIMO_TRAS_AGOTARSE and estado.cansado == 0 then
 				estado.agotado = false
 			end
 		end
 
+		local coste = Reglas.costeSalto(estado.seguidos + 1)
+		if jugador:GetAttribute("CosteSalto") ~= coste then
+			jugador:SetAttribute("CosteSalto", coste)
+		end
 		local visible = math.floor(estado.estamina + 0.5)
 		if jugador:GetAttribute("Estamina") ~= visible then
 			jugador:SetAttribute("Estamina", visible)

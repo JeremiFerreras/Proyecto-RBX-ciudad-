@@ -15,6 +15,7 @@ local Marcha = require(ReplicatedStorage:WaitForChild("Marcha"))
 local Reglas = require(ReplicatedStorage:WaitForChild("Reglas"))
 local Ambiente = require(ReplicatedStorage:WaitForChild("Ambiente"))
 local Ajustes = require(ReplicatedStorage:WaitForChild("Ajustes"))
+local Escalada = require(ReplicatedStorage:WaitForChild("Escalada"))
 local remoto = ReplicatedStorage:WaitForChild("EstadoMovimiento")
 local remotoSalto = ReplicatedStorage:WaitForChild("Salto")
 
@@ -182,6 +183,20 @@ local function animar(personaje, dt)
 	end
 	if not (estado.joints.LeftHip and estado.joints.LeftHip.Parent) then
 		estado.joints = buscarArticulaciones(personaje)
+	end
+
+	-- Trepando manda la pose de escalada. El propio usa el dato local; los demás, el del servidor.
+	local borde = personaje:GetAttribute(if personaje == local_.Character then "BordeLocal" else "Borde")
+	if borde then
+		local golpe = personaje:GetAttribute("Golpe") or 0
+		for nombre, a in Escalada.pose(raiz.Position.Y - borde, golpe, personaje:GetAttribute("Lado") or 1) do
+			local joint = estado.joints[nombre]
+			if joint then
+				joint.Transform = CFrame.new(a.lado, a.subir, 0) * CFrame.Angles(math.rad(a.x), math.rad(a.y), math.rad(a.z))
+			end
+		end
+		callarRoblox(raiz)
+		return
 	end
 
 	local s = humanoid:GetState()
@@ -380,6 +395,7 @@ RunService:BindToRenderStep("GiroAlHombro", Enum.RenderPriority.Camera.Value + 1
 	local s = humanoid:GetState()
 	local libre = humanoid.Health > 0
 		and not humanoid.Sit
+		and not personaje:GetAttribute("BordeLocal")
 		and s ~= Enum.HumanoidStateType.Climbing
 		and s ~= Enum.HumanoidStateType.Swimming
 	humanoid.AutoRotate = not libre
@@ -406,7 +422,7 @@ RunService.RenderStepped:Connect(function(dt)
 		Enum.HumanoidStateType.Jumping,
 		humanoid.Sit
 			or (
-				(local_:GetAttribute("Estamina") or 100) >= Reglas.SALTO_COSTE
+				(local_:GetAttribute("Estamina") or 100) >= (local_:GetAttribute("CosteSalto") or Reglas.SALTO_COSTE)
 				and personaje:GetAttribute("Agachado") ~= true
 			)
 	)

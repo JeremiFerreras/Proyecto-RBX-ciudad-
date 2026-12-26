@@ -25,10 +25,12 @@
     "ReplicatedStorage/Ambiente",
     "ReplicatedStorage/Marcha",
     "ReplicatedStorage/Reglas",
-    "ReplicatedStorage/Ajustes"
+    "ReplicatedStorage/Ajustes",
+    "ReplicatedStorage/Escalada"
   ],
   "layout": [
     false,
+    true,
     true,
     true,
     true,

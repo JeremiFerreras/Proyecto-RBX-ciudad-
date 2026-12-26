@@ -21,6 +21,17 @@ muebles y letreros están en el mapa, en `Workspace.Interiores`; `src/ServerScri
 las puertas (tecla E) y escribe los letreros. Para añadir una puerta basta copiar un modelo `Puerta`
 (`Tirador`, y hojas `HojaA…`/`HojaB…` con su `Bisagra`).
 
+## Escalada y estamina
+
+Corriendo o saltando contra un muro: hasta 9 studs sube solo; hasta 13 te cuelgas y subes pulsando
+repetidamente la tecla de *Configuración → Controles* (Espacio de fábrica); **C** suelta. Con cornisas o
+salientes se puede llegar más alto, de uno en uno. Las paredes lisas más altas, las invisibles y lo de
+dentro de los locales no se trepan. Para proteger una zona, pon el atributo `NoEscalar` (verdadero) en la
+pieza o en el modelo, en Studio.
+
+Las alturas están en `src/ReplicatedStorage/Escalada/` y los costes de estamina en
+`src/ReplicatedStorage/Reglas/`.
+
 ## Puntos de aparición
 
 Diez, repartidos por la ciudad, en `Workspace.Apariciones` del mapa. Roblox elige entre ellos; para

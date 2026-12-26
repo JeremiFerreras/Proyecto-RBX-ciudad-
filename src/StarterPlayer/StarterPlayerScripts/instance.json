@@ -25,10 +25,12 @@
     "StarterPlayer/StarterPlayerScripts/HUD",
     "StarterPlayer/StarterPlayerScripts/Ambiente",
     "StarterPlayer/StarterPlayerScripts/Configuracion",
-    "StarterPlayer/StarterPlayerScripts/Interaccion"
+    "StarterPlayer/StarterPlayerScripts/Interaccion",
+    "StarterPlayer/StarterPlayerScripts/Escalada"
   ],
   "layout": [
     false,
+    true,
     true,
     true,
     true,

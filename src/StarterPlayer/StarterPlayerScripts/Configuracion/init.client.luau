@@ -179,7 +179,15 @@ local function dibujar()
 		local fila = caja(lista, 0, (i - 1) * 44, 420, 40, NEGRO, 0.55)
 		texto(fila, 10, 0, 250, 40, opcion.texto, 14)
 		local actual = valor(clave)
-		if opcion.textos then
+		if opcion.lista then
+			-- Cada pulsación pasa a la siguiente tecla.
+			local b = boton(fila, 290, 5, 122, 30, GRIS, if actual == "Space" then "ESPACIO" else actual, 15)
+			b.Activated:Connect(function()
+				local i = table.find(opcion.lista, valor(clave)) or 1
+				poner(clave, opcion.lista[i % #opcion.lista + 1])
+				dibujar()
+			end)
+		elseif opcion.textos then
 			local esSiNo = opcion.textos[1] == "No"
 			local color = if esSiNo and actual then VERDE else GRIS
 			local b = boton(fila, 290, 5, 122, 30, color, opcion.textos[if actual then 2 else 1], 15)
