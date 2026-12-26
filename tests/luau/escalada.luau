@@ -74,12 +74,12 @@ assert(not mirar({ suelo, caja(0, 6, 0, 40), caja(-0.8, 0, 7.5, 8), caja(-0.8, 0
 print("PASS: qué se puede trepar")
 
 local p = E.nuevaPelea(E.PASO_PARED)
-for _ = 1, 8 do
+for _ = 1, 3 do
 	assert(E.pulsar(p))
 	assert(not E.pulsar(p), "dos pulsaciones a la vez cuentan una")
 	E.pasar(p, 0.15)
 end
-assert(p.avance == 1, "ocho pulsaciones suben")
+assert(p.avance == 1, "tres pulsaciones suben")
 p = E.nuevaPelea(E.PASO_PARED)
 E.pulsar(p)
 for _ = 1, 60 do

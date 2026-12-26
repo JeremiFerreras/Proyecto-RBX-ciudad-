@@ -10,8 +10,8 @@ Escalada.AUTO = 11 -- hasta aquí sube solo
 Escalada.PELEA = 15 -- hasta aquí se cuelga y pelea la subida; más alto y liso, no se puede
 Escalada.SIGUIENTE = 6 -- salto máximo de un saliente al siguiente
 
-Escalada.PASO_PARED = 0.125 -- avance por pulsación al subir arriba (8 pulsaciones)
-Escalada.PASO_SALIENTE = 0.22 -- al pasar de saliente en saliente (5 pulsaciones)
+Escalada.PASO_PARED = 0.34 -- avance por pulsación al subir arriba (3 pulsaciones)
+Escalada.PASO_SALIENTE = 0.5 -- al pasar de saliente en saliente (2 pulsaciones)
 Escalada.INTERVALO = 0.1 -- pulsaciones más seguidas no cuentan
 Escalada.RESBALA = 0.22 -- avance que se pierde por segundo si dejas de pulsar
 
