@@ -141,12 +141,13 @@ end
 -- Del pecho en el borde a de pie encima (t de 0 a 1). `pies`: distancia de la raíz a los pies.
 function Escalada.encima(agarre, t, pies)
 	local a = Escalada.colgado(agarre, 1)
-	local b = agarre.punto + agarre.normal * 0.4 + V(0, 1.6, 0)
-	local c = agarre.punto - agarre.normal * DE_PIE + V(0, pies + 0.05, 0)
-	if t < 0.55 then
-		return a + (b - a) * suave(t / 0.55)
-	end
-	return b + (c - b) * suave((t - 0.55) / 0.45)
+	-- Curva: primero sube pegado a la pared y al final entra, sin pararse por el camino.
+	local b = a + V(0, 2.4, 0)
+	local c = agarre.punto + agarre.normal * 0.2 + V(0, pies + 0.4, 0)
+	local d = agarre.punto - agarre.normal * DE_PIE + V(0, pies + 0.05, 0)
+	local u = suave(t)
+	local r = 1 - u
+	return a * (r * r * r) + b * (3 * r * r * u) + c * (3 * r * u * u) + d * (u * u * u)
 end
 
 -- Pose -----------------------------------------------------------------------------
@@ -174,7 +175,9 @@ local function mezclar(a, b, t)
 end
 
 -- rel: altura de la raíz respecto al borde. golpe: 0..1 tirón de la pulsación. lado: 1 o -1.
-function Escalada.pose(rel, golpe, lado)
+-- tiempo: segundos, para que colgado no quede tieso.
+function Escalada.pose(rel, golpe, lado, tiempo)
+	tiempo = tiempo or 0
 	local subida = math.clamp((rel - Escalada.ASOMADO) / 1.8, 0, 1) -- la rodilla llega arriba
 	local final = math.clamp((rel - 1.2) / 1.7, 0, 1) -- ponerse de pie
 	local avance = math.clamp((rel - Escalada.COLGADO) / (Escalada.ASOMADO - Escalada.COLGADO), 0, 1)
@@ -182,20 +185,35 @@ function Escalada.pose(rel, golpe, lado)
 	local inclina = mezclar(mezclar(-4, 16, avance), 40, subida)
 	inclina = mezclar(inclina, 8, final)
 
-	local hombro, codo = Escalada.brazo(PARED + 0.05, -rel - HOMBRO)
-	hombro += inclina -- el ángulo es respecto al torso, que está inclinado
-	hombro, codo = mezclar(hombro, 8, final), mezclar(codo, 12, final)
+	-- Al inclinarse el torso el hombro avanza y baja: se descuenta para no meter las manos en la pared.
+	local angulo = math.rad(inclina)
+	local delante = PARED + 0.05 - HOMBRO * math.sin(angulo)
+	local arriba = -rel - HOMBRO * math.cos(angulo)
+	-- En cada tirón una mano se despega, sube un poco y vuelve a agarrar.
+	local function mano(suya)
+		local suelta = if suya then golpe * (1 - subida) else 0
+		local hombro, codo = Escalada.brazo(delante - 0.3 * suelta, arriba + 0.45 * suelta)
+		hombro += inclina -- el ángulo es respecto al torso, que está inclinado
+		return mezclar(hombro, 8, final), mezclar(codo, 12, final)
+	end
+	local hombroI, codoI = mano(lado < 0)
+	local hombroD, codoD = mano(lado > 0)
+
+	-- Colgado, las piernas se mecen un poco.
+	local colgando = (1 - avance * 0.7) * (1 - subida)
+	local mece = math.sin(tiempo * 2.3) * 6 * colgando
+	local ladeo = (lado * golpe * 7 + math.sin(tiempo * 1.4) * 2 * colgando) * (1 - final)
 
 	local pataI = if lado < 0 then golpe else 0
 	local pataD = if lado > 0 then golpe else 0
-	local caderaI = mezclar(mezclar(28 + 45 * pataI, 15, subida), 2, final)
+	local caderaI = mezclar(mezclar(28 + mece + 45 * pataI, 15, subida), 2, final)
 	local rodillaI = mezclar(mezclar(-55 - 50 * pataI, -35, subida), -4, final)
-	local caderaD = mezclar(mezclar(48 + 45 * pataD, 105, subida), 2, final)
+	local caderaD = mezclar(mezclar(48 - mece + 45 * pataD, 105, subida), 2, final)
 	local rodillaD = mezclar(mezclar(-85 - 40 * pataD, -120, subida), -4, final)
 
 	return {
-		Root = art(0),
-		Waist = art(-inclina),
+		Root = art(0, ladeo * 0.5),
+		Waist = art(-inclina, ladeo, ladeo * 1.2),
 		Neck = art(mezclar(mezclar(22, 5, subida), 0, final)),
 		LeftHip = art(caderaI, -6),
 		RightHip = art(caderaD, 6),
@@ -203,10 +221,10 @@ function Escalada.pose(rel, golpe, lado)
 		RightKnee = art(rodillaD),
 		LeftAnkle = art(mezclar(12, 0, final)),
 		RightAnkle = art(mezclar(12, 0, final)),
-		LeftShoulder = art(hombro, -mezclar(8, 6, final)),
-		RightShoulder = art(hombro, mezclar(8, 6, final)),
-		LeftElbow = art(codo),
-		RightElbow = art(codo),
+		LeftShoulder = art(hombroI, -mezclar(8, 6, final)),
+		RightShoulder = art(hombroD, mezclar(8, 6, final)),
+		LeftElbow = art(codoI),
+		RightElbow = art(codoD),
 		LeftWrist = art(mezclar(15, 0, final)),
 		RightWrist = art(mezclar(15, 0, final)),
 	}

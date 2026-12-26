@@ -188,11 +188,25 @@ local function animar(personaje, dt)
 	-- Trepando manda la pose de escalada. El propio usa el dato local; los demás, el del servidor.
 	local borde = personaje:GetAttribute(if personaje == local_.Character then "BordeLocal" else "Borde")
 	if borde then
+		estado.trepa = math.min(1, (estado.trepa or 0) + dt / 0.15)
+		estado.borde = borde
+	else
+		estado.trepa = math.max(0, (estado.trepa or 0) - dt / 0.22)
+	end
+	if borde then
 		local golpe = personaje:GetAttribute("Golpe") or 0
-		for nombre, a in Escalada.pose(raiz.Position.Y - borde, golpe, personaje:GetAttribute("Lado") or 1) do
+		local lado = personaje:GetAttribute("Lado") or 1
+		estado.trepando = estado.trepando or {}
+		for nombre, a in Escalada.pose(raiz.Position.Y - borde, golpe, lado, os.clock()) do
 			local joint = estado.joints[nombre]
 			if joint then
-				joint.Transform = CFrame.new(a.lado, a.subir, 0) * CFrame.Angles(math.rad(a.x), math.rad(a.y), math.rad(a.z))
+				local meta = CFrame.new(a.lado, a.subir, 0) * CFrame.Angles(math.rad(a.x), math.rad(a.y), math.rad(a.z))
+				-- Desde la postura en la que venía hasta la de trepar.
+				if estado.trepa < 1 then
+					meta = joint.Transform:Lerp(meta, estado.trepa)
+				end
+				joint.Transform = meta
+				estado.trepando[nombre] = meta
 			end
 		end
 		callarRoblox(raiz)
@@ -229,6 +243,11 @@ local function animar(personaje, dt)
 		if joint then
 			local meta = CFrame.new(a.lado, a.subir, 0) * CFrame.Angles(math.rad(a.x), math.rad(a.y), math.rad(a.z))
 			joint.Transform = if mezcla < 1 then joint.Transform:Lerp(meta, mezcla) else meta
+			-- Al terminar de trepar se pasa poco a poco a la postura normal.
+			local antes = estado.trepa > 0 and estado.trepando and estado.trepando[nombre]
+			if antes then
+				joint.Transform = joint.Transform:Lerp(antes, estado.trepa)
+			end
 		end
 	end
 end
@@ -459,7 +478,8 @@ RunService.RenderStepped:Connect(function(dt)
 	humanoid.CameraOffset = hombro
 		+ Vector3.new(
 			math.cos(fase) * 0.09 * pasoCamara,
-			alturaCamara - math.abs(math.sin(fase)) * 0.18 * pasoCamara - impacto * 0.9,
+			alturaCamara - math.abs(math.sin(fase)) * 0.18 * pasoCamara - impacto * 0.9
+				- (if ajuste("balanceo") then (personaje:GetAttribute("Golpe") or 0) * 0.3 else 0),
 			0
 		)
 end)

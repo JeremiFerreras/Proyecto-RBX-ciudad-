@@ -104,3 +104,13 @@ end
 local fin = E.encima(c, 1, 3)
 assert(fin.y > c.alto + 3 and fin.x > 0, "termina de pie arriba")
 print("PASS: recorrido y pose")
+
+-- Subir al borde no se frena a la mitad.
+local antes = E.encima(c, 0.2, 3)
+for t = 0.25, 0.8, 0.05 do
+	local ahora = E.encima(c, t, 3)
+	local d = ahora - antes
+	assert(math.sqrt(d.x * d.x + d.y * d.y + d.z * d.z) > 0.1, "se detiene a media subida")
+	antes = ahora
+end
+print("PASS: subida continua")
