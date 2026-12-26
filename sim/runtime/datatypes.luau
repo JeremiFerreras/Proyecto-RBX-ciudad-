@@ -125,6 +125,9 @@ CF = define("CFrame", cfMethods, {
 		elseif key == "LookVector" then
 			local r = self.r
 			return vector3(-r[3], -r[6], -r[9])
+		elseif key == "RightVector" then
+			local r = self.r
+			return vector3(r[1], r[4], r[7])
 		elseif cfMethods[key] then
 			return cfMethods[key]
 		end
