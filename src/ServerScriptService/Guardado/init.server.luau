@@ -16,6 +16,7 @@ local hayAlmacen, almacen = pcall(function()
 end)
 
 local datos = {} -- jugador -> { leido, cambiado, valores }
+local pendientes = 0 -- guardados en curso; el servidor no se apaga mientras haya
 
 local function alEntrar(jugador)
 	local d = { leido = false, cambiado = false }
@@ -40,9 +41,11 @@ local function guardar(jugador)
 		return
 	end
 	d.cambiado = false
+	pendientes += 1
 	local ok = pcall(function()
 		almacen:SetAsync(tostring(jugador.UserId), d.valores)
 	end)
+	pendientes -= 1
 	if not ok then
 		d.cambiado = true
 		warn("[Guardado] No se pudo guardar la configuración de " .. jugador.Name)
@@ -64,7 +67,11 @@ end)
 pcall(function() -- el simulador de pruebas no tiene BindToClose
 	game:BindToClose(function()
 		for jugador in datos do
-			guardar(jugador)
+			task.spawn(guardar, jugador)
+		end
+		-- También se esperan los que empezaron al salir cada jugador.
+		while pendientes > 0 do
+			task.wait()
 		end
 	end)
 end)
