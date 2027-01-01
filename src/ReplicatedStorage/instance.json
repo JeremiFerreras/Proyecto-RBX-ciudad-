@@ -26,10 +26,12 @@
     "ReplicatedStorage/Marcha",
     "ReplicatedStorage/Reglas",
     "ReplicatedStorage/Ajustes",
-    "ReplicatedStorage/Escalada"
+    "ReplicatedStorage/Escalada",
+    "ReplicatedStorage/Semaforos"
   ],
   "layout": [
     false,
+    true,
     true,
     true,
     true,

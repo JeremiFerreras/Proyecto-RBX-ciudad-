@@ -23,7 +23,7 @@ las puertas (tecla E) y escribe los letreros. Para añadir una puerta basta copi
 
 ## Escalada y estamina
 
-Corriendo o saltando contra un muro: hasta 9 studs sube solo; hasta 13 te cuelgas y subes pulsando
+Corriendo o saltando contra un muro: hasta 11 studs sube solo (corriendo, mucho más rápido); hasta 15 te cuelgas y subes pulsando
 repetidamente la tecla de *Configuración → Controles* (Espacio de fábrica); **C** suelta. Con cornisas o
 salientes se puede llegar más alto, de uno en uno. Las paredes lisas más altas, las invisibles y lo de
 dentro de los locales no se trepan. Para proteger una zona, pon el atributo `NoEscalar` (verdadero) en la

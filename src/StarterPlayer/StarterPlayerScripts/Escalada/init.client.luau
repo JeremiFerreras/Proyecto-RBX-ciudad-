@@ -11,6 +11,8 @@ local UserInputService = game:GetService("UserInputService")
 local Escalada = require(ReplicatedStorage:WaitForChild("Escalada"))
 local Reglas = require(ReplicatedStorage:WaitForChild("Reglas"))
 local Ajustes = require(ReplicatedStorage:WaitForChild("Ajustes"))
+local Ambiente = require(ReplicatedStorage:WaitForChild("Ambiente"))
+local azar = Random.new()
 local remoto = ReplicatedStorage:WaitForChild("Trepar")
 
 local jugador = Players.LocalPlayer
@@ -118,6 +120,72 @@ local riel = crear("Frame", {
 }, panel)
 local lleno = crear("Frame", { Size = UDim2.fromScale(0, 1), BackgroundColor3 = Color3.fromRGB(244, 178, 62) }, riel)
 
+-- Sonidos y polvo -----------------------------------------------------------------
+
+-- Se reutilizan los sonidos de pasos, salto y aterrizaje que ya están subidos.
+local function sonar(nombre, volumen, tono, de)
+	local id = Ambiente.PASOS[nombre]
+	local personaje = de or jugador.Character
+	local raiz = personaje and personaje:FindFirstChild("HumanoidRootPart")
+	if not raiz or not id or id == 0 then
+		return
+	end
+	local s = Instance.new("Sound")
+	s.SoundId = `rbxassetid://{id}`
+	s.Volume = volumen * Ajustes.leer(jugador, "volPasos") / 10
+	s.PlaybackSpeed = tono * azar:NextNumber(0.92, 1.08)
+	s.RollOffMaxDistance = 60 -- los de otros jugadores se oyen solo de cerca
+	s.Parent = raiz
+	s:Play()
+	task.delay(1.5, function()
+		s:Destroy()
+	end)
+end
+
+-- Los sonidos de los demás llegan por el servidor.
+remoto.OnClientEvent:Connect(function(quien, evento)
+	local personaje = quien.Character
+	if not personaje then
+		return
+	end
+	if evento == "agarrar" then
+		sonar("salto", 0.4, 1, personaje)
+		sonar("paso_concreto", 0.6, 0.75, personaje)
+	elseif evento == "pulso" then
+		sonar("salto", 0.35, 1.15, personaje)
+		sonar("paso_concreto", 0.3, 0.9, personaje)
+	elseif evento == "arriba" then
+		sonar("aterrizaje", 0.45, 1.05, personaje)
+	elseif evento == "soltar" then
+		sonar("salto", 0.35, 0.8, personaje)
+	end
+end)
+
+-- Polvillo donde apoyan las manos.
+local function polvo(agarre, cantidad)
+	local lado = Vector3.new(-agarre.normal.Z, 0, agarre.normal.X)
+	for _, costado in { -0.7, 0.7 } do
+		local punto = Instance.new("Attachment")
+		punto.Parent = workspace.Terrain
+		punto.WorldPosition = agarre.punto + lado * costado + agarre.normal * 0.15
+		local nube = Instance.new("ParticleEmitter")
+		nube.Texture = "rbxasset://textures/particles/smoke_main.dds"
+		nube.Enabled = false
+		nube.Lifetime = NumberRange.new(0.3, 0.6)
+		nube.Speed = NumberRange.new(0.5, 2)
+		nube.SpreadAngle = Vector2.new(70, 70)
+		nube.Acceleration = Vector3.new(0, -5, 0)
+		nube.Size = NumberSequence.new(0.25, 0.7)
+		nube.Transparency = NumberSequence.new(0.5, 1)
+		nube.Color = ColorSequence.new(Color3.fromRGB(190, 180, 165))
+		nube.Parent = punto
+		nube:Emit(cantidad)
+		task.delay(1, function()
+			punto:Destroy()
+		end)
+	end
+end
+
 -- Estado ------------------------------------------------------------------------
 
 local sube = nil -- la escalada en curso
@@ -140,11 +208,26 @@ local function terminar(soltado: boolean)
 	pantalla.Enabled = false
 	ContextActionService:UnbindAction("Trepar")
 	ContextActionService:UnbindAction("Soltar")
-	remoto:FireServer("soltar")
+	remoto:FireServer("soltar", soltado)
 	s.personaje:SetAttribute("BordeLocal", nil)
+	s.personaje:SetAttribute("Golpe", 0)
 	if s.humanoid.Parent then
 		s.humanoid.PlatformStand = false
 		s.humanoid:ChangeState(if soltado then Enum.HumanoidStateType.Freefall else Enum.HumanoidStateType.Landed)
+		local raiz = s.humanoid.RootPart
+		if raiz and soltado then
+			raiz.AssemblyLinearVelocity = s.agarre.normal * 7 -- se despega de la pared
+		elseif raiz then
+			-- Arriba sigue con impulso si se está empujando hacia delante.
+			if s.humanoid.MoveDirection.Magnitude > 0.5 then
+				raiz.AssemblyLinearVelocity = s.agarre.normal * (if s.corriendo then -20 else -8)
+			end
+		end
+	end
+	if soltado then
+		sonar("salto", 0.35, 0.8)
+	else
+		sonar("aterrizaje", 0.45, 1.05)
 	end
 end
 
@@ -156,6 +239,9 @@ local function pulsar()
 	s.golpe = 0
 	s.lado = -s.lado
 	remoto:FireServer("pulso")
+	sonar("salto", 0.35, 1.15) -- roce de ropa del tirón
+	sonar("paso_concreto", 0.3, 0.9) -- la mano vuelve a agarrar
+	polvo(s.agarre, 2)
 end
 panel.Activated:Connect(pulsar)
 -- El botón de salto del móvil también vale.
@@ -174,6 +260,12 @@ end
 local function ir(fase)
 	local _, _, raiz = partes()
 	sube.fase, sube.t, sube.desde = fase, 0, raiz.Position
+	sube.giro = raiz.CFrame.Rotation
+	-- Cuanto más lejos está el borde, más tarda en llegar: así no parece que se teletransporta.
+	local lejos = (Escalada.colgado(sube.agarre, 0) - raiz.Position).Magnitude
+	sube.duracion = if sube.corriendo
+		then math.clamp(lejos / 34, 0.08, 0.2)
+		else math.clamp(lejos / 16, 0.18, 0.4)
 end
 
 local function empezar(agarre, tipo)
@@ -184,18 +276,26 @@ local function empezar(agarre, tipo)
 		humanoid = humanoid,
 		agarre = agarre,
 		auto = tipo == "auto",
+		-- Llegar corriendo hace la subida mucho más rápida y conserva el impulso.
+		corriendo = humanoid.WalkSpeed >= 17,
 		golpe = 9,
 		lado = 1,
 		-- Distancia de la raíz a los pies.
 		pies = humanoid.HipHeight + raiz.Size.Y / 2,
 		edad = 0,
+		visto = 0, -- avance que se dibuja, con un poco de inercia
+		velocidad = 0,
 	}
 	ir("agarrar")
+	sonar("salto", 0.4, 1)
 	humanoid.PlatformStand = true
 	personaje:SetAttribute("BordeLocal", agarre.alto)
 	remoto:FireServer("agarrar", agarre.alto, sube.auto)
 	if not sube.auto then
 		prepararPelea()
+		if sube.corriendo then
+			sube.pelea.avance = 0.25 -- el impulso ya te sube un poco
+		end
 		tecla.Text = if UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
 			then "TOCA"
 			elseif elegida == "Space" then "ESPACIO"
@@ -266,7 +366,7 @@ end
 
 local function mover(s, raiz, posicion)
 	local mira = CFrame.lookAt(posicion, posicion - s.agarre.normal)
-	raiz.CFrame = raiz.CFrame.Rotation:Lerp(mira.Rotation, 0.35) + posicion
+	raiz.CFrame = sube.giro:Lerp(mira.Rotation, math.min(1, sube.t / 0.15)) + posicion
 	raiz.AssemblyLinearVelocity = Vector3.zero
 	raiz.AssemblyAngularVelocity = Vector3.zero
 end
@@ -292,15 +392,18 @@ local function avanzar(dt)
 
 	if s.fase == "agarrar" or s.fase == "saltar" then
 		-- Salto hasta quedar colgado del borde.
-		local duracion = if s.fase == "saltar" then 0.35 else 0.25
-		local a = math.min(1, s.t / duracion)
+		local a = math.min(1, s.t / s.duracion)
 		local meta = Escalada.colgado(s.agarre, 0)
 		mover(s, raiz, s.desde:Lerp(meta, a * a * (3 - 2 * a)) + Vector3.new(0, math.sin(a * math.pi) * 0.7, 0))
 		if a == 1 then
+			-- Golpe de las manos contra el borde.
+			sonar("paso_concreto", 0.6, 0.75)
+			polvo(s.agarre, 6)
+			s.visto, s.velocidad = 0, -1.2 -- el peso hace que se hunda un poco
 			ir(if s.auto then "auto" else "pelea")
 		end
 	elseif s.fase == "auto" then
-		local a = math.min(1, s.t / 0.25)
+		local a = math.min(1, s.t / (if s.corriendo then 0.08 else 0.25))
 		mover(s, raiz, Escalada.colgado(s.agarre, a))
 		if a == 1 then
 			ir("subir")
@@ -310,8 +413,15 @@ local function avanzar(dt)
 		pantalla.Enabled = true
 		lleno.Size = UDim2.fromScale(s.pelea.avance, 1)
 		tecla.BackgroundColor3 = if s.golpe < 0.1 then Color3.fromRGB(244, 178, 62) else Color3.new(1, 1, 1)
-		local meta = Escalada.colgado(s.agarre, s.pelea.avance) + Vector3.new(0, golpe * 0.25, 0)
-		mover(s, raiz, raiz.Position:Lerp(meta, math.min(1, dt * 14)))
+		-- Muelle: cada tirón se pasa un poco y vuelve, en vez de deslizarse.
+		local paso = math.min(dt, 1 / 30)
+		s.velocidad += ((s.pelea.avance - s.visto) * 220 - s.velocidad * 18) * paso
+		s.visto += s.velocidad * paso
+		local avance = math.clamp(s.visto, -0.15, 1.05)
+		-- Con poca estamina los brazos tiemblan.
+		local poca = math.clamp(1 - (jugador:GetAttribute("Estamina") or 100) / 30, 0, 1)
+		local temblor = math.sin(s.edad * 38) * 0.04 * poca
+		mover(s, raiz, Escalada.colgado(s.agarre, avance) + Vector3.new(0, golpe * 0.15 + temblor, 0))
 		if s.pelea.avance >= 1 and s.golpe > 0.2 then
 			pantalla.Enabled = false
 			if s.siguiente then
@@ -327,7 +437,11 @@ local function avanzar(dt)
 			end
 		end
 	elseif s.fase == "subir" then
-		local a = math.min(1, s.t / (if s.auto then 0.45 else 0.6))
+		local duracion = if s.auto then 0.45 else 0.6
+		if s.corriendo then
+			duracion = if s.auto then 0.24 else 0.38
+		end
+		local a = math.min(1, s.t / duracion)
 		mover(s, raiz, Escalada.encima(s.agarre, a, s.pies))
 		if a == 1 then
 			terminar(false)

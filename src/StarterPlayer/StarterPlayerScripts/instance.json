@@ -26,10 +26,12 @@
     "StarterPlayer/StarterPlayerScripts/Ambiente",
     "StarterPlayer/StarterPlayerScripts/Configuracion",
     "StarterPlayer/StarterPlayerScripts/Interaccion",
-    "StarterPlayer/StarterPlayerScripts/Escalada"
+    "StarterPlayer/StarterPlayerScripts/Escalada",
+    "StarterPlayer/StarterPlayerScripts/Efectos"
   ],
   "layout": [
     false,
+    true,
     true,
     true,
     true,

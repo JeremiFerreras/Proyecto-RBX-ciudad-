@@ -25,10 +25,14 @@
     "ServerScriptService/Ambiente",
     "ServerScriptService/Puertas",
     "ServerScriptService/Guardado",
-    "ServerScriptService/Interaccion"
+    "ServerScriptService/Interaccion",
+    "ServerScriptService/Semaforos",
+    "ServerScriptService/Relampagos"
   ],
   "layout": [
     false,
+    true,
+    true,
     true,
     true,
     true,

@@ -17,6 +17,47 @@ Ambiente.PASOS = {
 	salto = 95284970238497,
 	aterrizaje = 74838220852855,
 }
+-- Sonidos sueltos. Sube cada MP3 de assets/audio/ a Roblox y pon su ID; con 0 no suena.
+Ambiente.EFECTOS = {
+	puerta_abrir = 130062723682560,
+	puerta_cerrar = 119114941275653,
+	asiento = 73322048991271,
+	jadeo = 139313605605000,
+	clic = 126936223165619,
+	trueno = 81650097252149,
+}
+
+Ambiente.RELAMPAGO_CADA = { 15, 35 } -- segundos (solo cae si está lloviendo)
+Ambiente.TRUENO_TARDA = { 1.5, 5 } -- segundos entre el destello y el trueno
+
+-- Ventiladores: punto de la azotea donde se apoya cada uno.
+Ambiente.VENTILADORES = {
+	{ -186.9, 83, 383.5 },
+	{ -174.9, 83, 394.5 },
+	{ 143, 64, 336.1 },
+	{ 155, 64, 347.1 },
+	{ 38.6, 71.3, 614.5 },
+	{ 50.6, 71.3, 625.5 },
+	{ -212.1, 96, 307.2 },
+	{ -200.1, 96, 318.2 },
+	{ 142.2, 56.2, 613.9 },
+	{ 154.2, 56.2, 624.9 },
+	{ -163.8, 87.7, 541.5 },
+	{ -151.8, 87.7, 552.5 },
+	{ -102, 80.2, 663.3 },
+	{ -90, 80.2, 674.3 },
+	{ 298, 51.7, 607.7 },
+	{ 310, 51.7, 618.7 },
+	{ 34.9, 70.8, 326.6 },
+	{ 46.9, 70.8, 337.6 },
+	{ -2.5, 72.5, 469.2 },
+	{ 9.5, 72.5, 480.2 },
+	{ -202.1, 71.9, 184.9 },
+	{ -190.1, 71.9, 195.9 },
+	{ 1, 72.8, 783.5 },
+	{ 13, 72.8, 794.5 },
+}
+
 Ambiente.VIENTO_QUIETO = 0.25 -- parte del volumen de viento cuando no se corre
 
 -- Segundos (mínimo, máximo) que suena y que calla cada uno.

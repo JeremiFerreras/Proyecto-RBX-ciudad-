@@ -1,0 +1,46 @@
+name: Fotos de los semáforos
+
+on:
+  push:
+    branches: [sonidos-y-detalles]
+    paths:
+      - "sim/semaforos3d.py"
+      - "src/ReplicatedStorage/Semaforos/**"
+      - ".github/workflows/render-semaforos.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write # solo para dejar las fotos en la rama render-semaforos
+
+env:
+  R_OBJECT_REV: 91d05d7b480ce58b10ba03ec75a18c53a8f36b30
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Software GPU
+        run: sudo apt-get update -q && sudo apt-get install -y -q mesa-vulkan-drivers
+      - uses: actions/cache@v4
+        id: cache
+        with:
+          path: ~/r-object
+          key: r-object-${{ runner.os }}-${{ env.R_OBJECT_REV }}
+      - name: Build r-object
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: >
+          cargo install --locked --git https://github.com/Anime-Vanguards/r-object
+          --rev "$R_OBJECT_REV" --root ~/r-object --bin r-object r-object
+      - name: Render
+        run: R_OBJECT="$HOME/r-object/bin/r-object" python3 sim/semaforos3d.py
+      - name: Guardar las fotos en la rama render-semaforos
+        run: |
+          cd build/semaforos
+          git init -q -b render-semaforos
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add ./*.png
+          git commit -q -m "Fotos de los semáforos de ${GITHUB_SHA::7}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${GITHUB_REPOSITORY}.git" render-semaforos

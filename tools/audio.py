@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Genera los sonidos del ambiente (originales, en bucle) en assets/audio/. Requiere numpy y ffmpeg."""
-import pathlib, subprocess, numpy as np
+import pathlib, subprocess, sys, numpy as np
 SR, rng = 44100, np.random.default_rng(7)
 OUT = pathlib.Path(__file__).resolve().parents[1] / 'assets/audio'
 
@@ -131,10 +131,43 @@ def salto():
 def aterrizaje():
     return pisada(0.38, impacto(0.3, 80, 1800, 18, 65, 1.8), impacto(0.22, 200, 2600, 24, 85, 0.9), 0.03, 0.8)
 
+def puerta_abrir():
+    # Clic del picaporte y un chirrido corto.
+    x = np.zeros(int(0.7 * SR))
+    sumar(x, impacto(0.07, 1200, 6000, 70, 220, 0.3) * 0.8, 0)
+    t = np.arange(int(0.45 * SR)) / SR
+    fase = 2 * np.pi * np.cumsum(330 + 90 * t + 25 * np.sin(2 * np.pi * 9 * t)) / SR
+    sumar(x, np.sin(fase) ** 7 * np.sin(np.pi * t / 0.45) ** 2 * 0.18, 0.08)
+    sumar(x, ruido(0.45, 200, 1500) * np.sin(np.pi * t / 0.45) * 0.15, 0.08)
+    return x
+def puerta_cerrar():
+    return pisada(0.45, impacto(0.3, 80, 1500, 20, 80, 1.6), impacto(0.07, 1500, 6000, 70, 250, 0.3), 0.07, 0.5)
+def asiento():
+    return pisada(0.4, impacto(0.25, 100, 900, 18, 90, 1.0), impacto(0.18, 500, 2500, 22, 180, 0.3), 0.1, 0.5)
+def jadeo():
+    # Tres respiraciones agitadas: aire que entra (agudo) y que sale (grave).
+    x = np.zeros(int(3.2 * SR))
+    for i in range(3):
+        for largo, bajo, alto, vol, inicio in ((0.35, 900, 3500, 0.45, 0), (0.45, 350, 2000, 0.8, 0.45)):
+            r = ruido(largo, bajo, alto)
+            sumar(x, r * np.sin(np.pi * np.arange(len(r)) / len(r)) ** 2 * vol * (1 - 0.2 * i), 0.05 + i * 1.05 + inicio)
+    return x
+def clic():
+    return impacto(0.05, 2000, 8000, 130, 900, 0.5)
+def trueno():
+    seg = 5.0; t = np.arange(int(seg * SR)) / SR
+    retumbo = ruido(seg, 20, 160) * np.exp(-t * 0.8) * (1 + 0.6 * np.sin(2 * np.pi * 2.3 * t))
+    chasquido = ruido(seg, 300, 4000) * np.exp(-t * 7) * 0.5
+    return (retumbo + chasquido) * np.minimum(1, t / 0.02) * np.minimum(1, (seg - t) / 0.3)
+
 OUT.mkdir(parents=True, exist_ok=True)
 for nombre, hacer in [('pajaros', pajaros), ('grillos', grillos), ('viento', viento), ('lluvia', lluvia), ('musica', musica),
                       ('paso_concreto', paso_concreto), ('paso_pasto', paso_pasto), ('paso_madera', paso_madera),
-                      ('salto', salto), ('aterrizaje', aterrizaje)]:
+                      ('salto', salto), ('aterrizaje', aterrizaje),
+                      ('puerta_abrir', puerta_abrir), ('puerta_cerrar', puerta_cerrar), ('asiento', asiento),
+                      ('jadeo', jadeo), ('clic', clic), ('trueno', trueno)]:
+    if sys.argv[1:] and nombre not in sys.argv[1:]:
+        continue
     x = hacer(); x = x / np.abs(x).max() * (0.35 if nombre == 'viento' else 0.8)
     subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-f', 'f32le', '-ar', str(SR), '-ac', '1', '-i', '-',
                     '-b:a', '128k', str(OUT / f'{nombre}.mp3')], input=x.astype(np.float32).tobytes(), check=True)

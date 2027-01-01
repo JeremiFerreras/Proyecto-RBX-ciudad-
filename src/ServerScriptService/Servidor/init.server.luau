@@ -102,7 +102,17 @@ salto.OnServerEvent:Connect(function(jugador)
 	estado.pausa = Reglas.SALTO_PAUSA
 end)
 
-local function soltar(jugador, estado)
+-- Para que los demás oigan la escalada. Quien trepa ya pone sus propios sonidos.
+local function avisar(jugador, evento)
+	for _, otro in Players:GetPlayers() do
+		if otro ~= jugador then
+			escalada:FireClient(otro, jugador, evento)
+		end
+	end
+end
+
+local function soltar(jugador, estado, arriba)
+	avisar(jugador, if arriba then "arriba" else "soltar")
 	estado.escalando = nil
 	estado.caida = 0
 	if jugador.Character then
@@ -111,7 +121,7 @@ local function soltar(jugador, estado)
 end
 
 -- El cuerpo lo mueve el cliente; aquí se cobra la estamina y se avisa a los demás.
---   "agarrar", altura del borde, sube solo · "borde", altura · "pulso" · "soltar"
+--   "agarrar", altura del borde, sube solo · "borde", altura · "pulso" · "soltar", llegó arriba
 escalada.OnServerEvent:Connect(function(jugador, accion, alto, auto)
 	local estado = estados[jugador]
 	local personaje = jugador.Character
@@ -119,7 +129,7 @@ escalada.OnServerEvent:Connect(function(jugador, accion, alto, auto)
 	if not estado or not raiz then
 		return
 	end
-	local alturaValida = type(alto) == "number" and math.abs(alto - raiz.Position.Y) < 14
+	local alturaValida = type(alto) == "number" and math.abs(alto - raiz.Position.Y) < 17
 	if accion == "agarrar" and alturaValida and not estado.escalando then
 		local coste = if auto == true then Reglas.ESCALAR_AUTO else Reglas.ESCALAR_AGARRE
 		if estado.agotado or estado.estamina < coste then
@@ -129,13 +139,15 @@ escalada.OnServerEvent:Connect(function(jugador, accion, alto, auto)
 		estado.caida = 0 -- agarrarse corta la caída
 		gastar(estado, coste)
 		personaje:SetAttribute("Borde", alto)
+		avisar(jugador, "agarrar")
 	elseif accion == "borde" and alturaValida and estado.escalando then
 		personaje:SetAttribute("Borde", alto)
 	elseif accion == "pulso" and estado.escalando and os.clock() - estado.ultimoPulso >= 0.08 then
 		estado.ultimoPulso = os.clock()
 		gastar(estado, Reglas.ESCALAR_PULSO)
+		avisar(jugador, "pulso")
 	elseif accion == "soltar" and estado.escalando then
-		soltar(jugador, estado)
+		soltar(jugador, estado, alto == false) -- aquí el segundo dato es "se soltó"
 	end
 end)
 

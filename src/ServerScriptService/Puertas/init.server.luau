@@ -102,6 +102,7 @@ local function prepararPuerta(puerta)
 	local function mover(nuevo)
 		objetivo = nuevo
 		aviso.ActionText = if nuevo == 1 then "Cerrar" else "Abrir"
+		tirador:SetAttribute("Abierta", nuevo == 1) -- el cliente pone el sonido
 		if moviendo then
 			return -- el bucle en marcha ya sigue el objetivo nuevo
 		end
